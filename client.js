@@ -4,7 +4,7 @@
 // Sits in conversation.input.right (renders immediately before the model picker),
 // matching the WorkBuddy composer layout.
 window.__ModuleLoader__.load({
-  id: 'dsh-prompt-enhancer',
+  id: 'dsh-prompt-enhancer-workbuddy',
   factory(require) {
     const React = require('react')
     const h = React.createElement

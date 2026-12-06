@@ -1,0 +1,37 @@
+# 更新记录 / Changelog
+
+本文件记录 `dsh-prompt-enhancer-workbuddy` 的版本变更。
+
+## 1.0.2 (2026-12-06)
+
+首个发布到 npm registry 的版本。
+
+**包名变更**
+
+原 npm 包名 `dsh-prompt-enhancer` 已被他人占用（`mcjf28`，2026-10-18 发布），且功能确实重叠。因此改用 `dsh-prompt-enhancer-workbuddy`，把本插件的真实差异点写进名字——提示词原文逐字取自 WorkBuddy 5.11.3 的 `server.js`。
+
+**未受影响的部分**
+
+- GitHub 仓库仍为 `dsh-prompt-enhancer`，URL 不变
+- 插件内部标识 `export const name = 'prompt-enhancer'` 不变
+- HTTP 路由 `/api/prompt-enhancer` 不变（前后端一致）
+- UI 槽位 id `prompt-enhancer` 不变
+
+**其他变更**
+
+- 补齐包元数据：`author`、`homepage`、`bugs`、`publishConfig`
+- `README.md` 与 `CHANGELOG.md` 纳入发布文件白名单
+
+功能代码与 1.0.1 一致。
+
+## 1.0.1
+
+- 版本升级。
+
+## 1.0.0
+
+首个版本。
+
+- 在输入框模型选择器左侧增加「✦ 增强提示词」按钮
+- 支持一键恢复原文、取消、内容漂移保护
+- 提示词原文逐字取自 WorkBuddy 5.11.3
