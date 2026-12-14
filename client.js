@@ -56,6 +56,55 @@ window.__ModuleLoader__.load({
       for (const k of ['draft', 'text', 'value', 'content']) if (typeof state[k] === 'string') return state[k]
       return ''
     }
+
+    // DSH 0.3.0 no longer passes useInput/inputActions into input slots.
+    // Fall back to the real composer DOM, using the same proven approach as
+    // other 0.3.x prompt tools: find [data-composer-input] or an enabled
+    // textarea/contenteditable, then read/write via native setters + input events.
+    function findComposer() {
+      const active = document.activeElement
+      if (active && (active.tagName === 'TEXTAREA' || (active.isContentEditable && active.getAttribute('data-lexical-editor')))) return active
+      const byData = document.querySelector('[data-composer-input]')
+      if (byData && (byData.tagName === 'TEXTAREA' || byData.isContentEditable)) return byData
+      const tas = document.querySelectorAll('textarea')
+      for (const ta of tas) if (!ta.disabled) return ta
+      const eds = document.querySelectorAll('[contenteditable="true"]')
+      for (const ed of eds) return ed
+      return null
+    }
+    function textOf(el) {
+      if (!el) return ''
+      if (el instanceof HTMLTextAreaElement || el instanceof HTMLInputElement) return el.value || ''
+      return (el.innerText || el.textContent || '').replace(/\n$/, '')
+    }
+    function readComposer() { return textOf(findComposer()) }
+    function writeComposer(text) {
+      const el = findComposer()
+      if (!el) return false
+      if (el instanceof HTMLTextAreaElement || el instanceof HTMLInputElement) {
+        const proto = el.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype
+        const setter = Object.getOwnPropertyDescriptor(proto, 'value')?.set
+        if (setter) setter.call(el, text); else el.value = text
+        el.dispatchEvent(new Event('input', { bubbles: true }))
+        el.focus()
+        return true
+      }
+      if (el.isContentEditable) {
+        el.focus()
+        try {
+          const sel = window.getSelection()
+          const range = document.createRange()
+          range.selectNodeContents(el)
+          sel?.removeAllRanges()
+          sel?.addRange(range)
+          if (document.execCommand) document.execCommand('insertText', false, text)
+          else el.innerText = text
+          el.dispatchEvent(new Event('input', { bubbles: true }))
+          return true
+        } catch { return false }
+      }
+      return false
+    }
     function copyText(text) {
       try {
         if (navigator.clipboard?.writeText) { navigator.clipboard.writeText(text); return }
@@ -80,33 +129,35 @@ window.__ModuleLoader__.load({
 
     function EnhanceButton(props) {
       const t = DICT[lang()]
-      const useInput = typeof props.useInput === 'function' ? props.useInput : null
-      const inputActions = props.inputActions
-      const sessionId = props.sessionId
-      const draft = useInput ? (useInput(s => readDraft(s)) || '') : null
-
       const [busy, setBusy] = useState(false)
       const [notice, setNotice] = useState('')
       const [backup, setBackup] = useState(null)   // original text
       const [result, setResult] = useState(null)   // enhanced text we wrote
+      const [draft, setDraft] = useState('')       // live composer text (polled)
       const abortRef = useRef(null)
       const draftRef = useRef('')
-      draftRef.current = draft == null ? draftRef.current : draft
+      draftRef.current = draft
 
-      useEffect(() => { setBusy(false); setNotice(''); setBackup(null); setResult(null) }, [sessionId])
+      // Poll the real composer for its current text (0.3.x has no useInput face).
+      useEffect(() => {
+        const tick = () => { const v = readComposer(); setDraft(prev => prev === v ? prev : v) }
+        tick()
+        const id = setInterval(tick, 400)
+        return () => clearInterval(id)
+      }, [])
       useEffect(() => () => { const a = abortRef.current; if (a) a.abort() }, [])
 
       const canRevert = backup !== null && result !== null && draft === result
       const onClick = useCallback(async () => {
         if (busy) { const a = abortRef.current; if (a) a.abort(); return }
         if (canRevert) {
-          try { inputActions.setDraft(backup); setBackup(null); setResult(null); setNotice(t.reverted) }
-          catch { setNotice(t.revertFailed) }
+          try {
+            if (!writeComposer(backup)) throw new Error('write failed')
+            setBackup(null); setResult(null); setNotice(t.reverted)
+          } catch { setNotice(t.revertFailed) }
           return
         }
-        if (!useInput) { setNotice(t.noUseInput); return }
-        if (typeof inputActions?.setDraft !== 'function') { setNotice(t.noSetDraft); return }
-        const before = draftRef.current
+        const before = readComposer()
         if (!before || before.trim() === '') { setNotice(t.needDraft); return }
         const controller = new AbortController()
         abortRef.current = controller
@@ -122,9 +173,10 @@ window.__ModuleLoader__.load({
           if (!res.ok) throw new Error(data.error || data.code || ('HTTP ' + res.status))
           if (!data.success || !data.text) throw new Error(data.error || 'enhance failed')
           // content-drift guard: if user typed during the call, discard result.
-          if (draftRef.current !== before) { setNotice(t.draftChanged); return }
+          if (readComposer() !== before) { setNotice(t.draftChanged); return }
           try {
-            inputActions.setDraft(data.text)
+            if (!writeComposer(data.text)) throw new Error('write failed')
+            setDraft(data.text); draftRef.current = data.text
             setBackup(before); setResult(data.text)
           } catch {
             copyText(data.text); setNotice(t.failCopy)
@@ -136,7 +188,7 @@ window.__ModuleLoader__.load({
           if (abortRef.current === controller) abortRef.current = null
           setBusy(false)
         }
-      }, [busy, canRevert, useInput, inputActions, t])
+      }, [busy, canRevert, t])
 
       const glyph = canRevert ? h(RevertIcon) : h(SparkIcon)
       const label = busy ? t.busy : canRevert ? t.revert : t.enhance
