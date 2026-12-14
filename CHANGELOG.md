@@ -2,6 +2,14 @@
 
 本文件记录 `dsh-prompt-enhancer-workbuddy` 的版本变更。
 
+## 1.0.4 (2026-12-14)
+
+**修复**
+
+- 适配 DSH 0.3.0：新版 input slot 不再透传 `useInput` / `inputActions`，导致按钮点击后无法读取或写回草稿（表现为"点了没反应"）。
+- 改为从真实输入框 DOM 读取草稿（`findComposer`：activeElement / `[data-composer-input]` / textarea / contenteditable），并用原生 value setter + `input` 事件写回，兼容 textarea 与 Lexical contenteditable。
+- 用 400ms 轮询跟踪草稿变化，保留原有的"恢复原文"、取消、内容漂移保护与剪贴板兜底逻辑。
+
 ## 1.0.3 (2026-12-13)
 
 **变更**
