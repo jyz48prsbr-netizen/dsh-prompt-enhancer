@@ -1,6 +1,6 @@
 {
   "name": "dsh-prompt-enhancer-workbuddy",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "description": "在输入框模型选择器左侧增加增强提示词按钮，使用 WorkBuddy 原版提示词与交互逻辑，一键改写草稿并支持恢复原文。",
   "type": "module",
   "exports": {
@@ -32,7 +32,7 @@
       ]
     },
     "compatibility": {
-      "dsh": ">=0.2.0-rc.1 <0.4.0-0"
+      "dsh": ">=0.2.0-rc.1 <0.5.0-0"
     }
   },
   "license": "MIT",
@@ -53,6 +53,6 @@
     "registry": "https://registry.npmjs.org/"
   },
   "engines": {
-    "dsh": ">=0.2.0-rc.1 <0.4.0-0"
+    "dsh": ">=0.2.0-rc.1 <0.5.0-0"
   }
 }
