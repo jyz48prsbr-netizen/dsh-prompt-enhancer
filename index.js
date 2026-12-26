@@ -99,10 +99,18 @@ export function apply(ctx, config = {}) {
         // same-origin trust check, fail-closed
         try {
           const connection = ctx.get('connection', false)
-          const reject = connection?.requestRejection
-          if (typeof reject === 'function') {
-            const r = reject.call(connection, { headers: req.headers })
-            if (r !== undefined && r !== null) { sendJson(res, r, { success: false, code: 'forbidden', error: 'request rejected' }); return }
+          const admit = connection?.admit
+          if (typeof admit === 'function') {
+            const admission = admit.call(connection, req)
+            if (admission && typeof admission.rejection === 'number') {
+              sendJson(res, admission.rejection, { success: false, code: 'forbidden', error: 'request rejected' }); return
+            }
+          } else {
+            const reject = connection?.requestRejection
+            if (typeof reject === 'function') {
+              const r = reject.call(connection, { headers: req.headers })
+              if (r !== undefined && r !== null) { sendJson(res, r, { success: false, code: 'forbidden', error: 'request rejected' }); return }
+            }
           }
         } catch { sendJson(res, 403, { success: false, code: 'forbidden', error: 'request rejected' }); return }
         if (req.method !== 'POST') { res.writeHead(405, { allow: 'POST' }); res.end(); return }
