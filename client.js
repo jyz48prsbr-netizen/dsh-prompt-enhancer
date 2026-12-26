@@ -3,6 +3,8 @@
 // with cancel, content-drift guard, and a one-click restore of the original.
 // Sits in conversation.input.right (renders immediately before the model picker),
 // matching the WorkBuddy composer layout.
+// DSH 0.4.0 passes useInput/inputActions to session-scope slots again; 0.3.x
+// did not, so DOM reading/writing remains as a fallback for older hosts.
 window.__ModuleLoader__.load({
   id: 'dsh-prompt-enhancer-workbuddy',
   factory(require) {
@@ -57,10 +59,14 @@ window.__ModuleLoader__.load({
       return ''
     }
 
-    // DSH 0.3.0 no longer passes useInput/inputActions into input slots.
-    // Fall back to the real composer DOM, using the same proven approach as
-    // other 0.3.x prompt tools: find [data-composer-input] or an enabled
-    // textarea/contenteditable, then read/write via native setters + input events.
+    // Selector for the standard InputState supplied by DSH 0.2.x / 0.4.x slots.
+    const selectDraft = state => {
+      if (typeof state === 'string') return state
+      return state && typeof state === 'object' && typeof state.draft === 'string' ? state.draft : ''
+    }
+    // Fallback for DSH 0.3.x, where input slots did not receive useInput/inputActions:
+    // find [data-composer-input] or an enabled textarea/contenteditable, then
+    // read/write via native setters + input events.
     function findComposer() {
       const active = document.activeElement
       if (active && (active.tagName === 'TEXTAREA' || (active.isContentEditable && active.getAttribute('data-lexical-editor')))) return active
@@ -105,6 +111,13 @@ window.__ModuleLoader__.load({
       }
       return false
     }
+    function writeDraft(props, text) {
+      const actions = props?.inputActions
+      if (actions && typeof actions.setDraft === 'function') {
+        try { actions.setDraft(text); return true } catch {}
+      }
+      return writeComposer(text)
+    }
     function copyText(text) {
       try {
         if (navigator.clipboard?.writeText) { navigator.clipboard.writeText(text); return }
@@ -133,18 +146,25 @@ window.__ModuleLoader__.load({
       const [notice, setNotice] = useState('')
       const [backup, setBackup] = useState(null)   // original text
       const [result, setResult] = useState(null)   // enhanced text we wrote
-      const [draft, setDraft] = useState('')       // live composer text (polled)
+      const [domDraft, setDomDraft] = useState('') // fallback composer text (0.3.x)
+      const storeDraft = typeof props?.useInput === 'function' ? props.useInput(selectDraft) : undefined
+      const hasStore = storeDraft !== undefined
+      const draft = hasStore ? storeDraft : domDraft
       const abortRef = useRef(null)
       const draftRef = useRef('')
       draftRef.current = draft
+      const readCurrent = useCallback(() => (
+        hasStore ? draftRef.current : readComposer()
+      ), [hasStore])
 
-      // Poll the real composer for its current text (0.3.x has no useInput face).
+      // Poll the DOM only on hosts without useInput.
       useEffect(() => {
-        const tick = () => { const v = readComposer(); setDraft(prev => prev === v ? prev : v) }
+        if (hasStore) return
+        const tick = () => { const v = readComposer(); setDomDraft(prev => prev === v ? prev : v) }
         tick()
         const id = setInterval(tick, 400)
         return () => clearInterval(id)
-      }, [])
+      }, [hasStore])
       useEffect(() => () => { const a = abortRef.current; if (a) a.abort() }, [])
 
       const canRevert = backup !== null && result !== null && draft === result
@@ -152,12 +172,12 @@ window.__ModuleLoader__.load({
         if (busy) { const a = abortRef.current; if (a) a.abort(); return }
         if (canRevert) {
           try {
-            if (!writeComposer(backup)) throw new Error('write failed')
+            if (!writeDraft(props, backup)) throw new Error('write failed')
             setBackup(null); setResult(null); setNotice(t.reverted)
           } catch { setNotice(t.revertFailed) }
           return
         }
-        const before = readComposer()
+        const before = readCurrent()
         if (!before || before.trim() === '') { setNotice(t.needDraft); return }
         const controller = new AbortController()
         abortRef.current = controller
@@ -173,10 +193,10 @@ window.__ModuleLoader__.load({
           if (!res.ok) throw new Error(data.error || data.code || ('HTTP ' + res.status))
           if (!data.success || !data.text) throw new Error(data.error || 'enhance failed')
           // content-drift guard: if user typed during the call, discard result.
-          if (readComposer() !== before) { setNotice(t.draftChanged); return }
+          if (readCurrent() !== before) { setNotice(t.draftChanged); return }
           try {
-            if (!writeComposer(data.text)) throw new Error('write failed')
-            setDraft(data.text); draftRef.current = data.text
+            if (!writeDraft(props, data.text)) throw new Error('write failed')
+            setDomDraft(data.text); draftRef.current = data.text
             setBackup(before); setResult(data.text)
           } catch {
             copyText(data.text); setNotice(t.failCopy)
@@ -188,7 +208,7 @@ window.__ModuleLoader__.load({
           if (abortRef.current === controller) abortRef.current = null
           setBusy(false)
         }
-      }, [busy, canRevert, t])
+      }, [busy, canRevert, t, props, readCurrent])
 
       const glyph = canRevert ? h(RevertIcon) : h(SparkIcon)
       const label = busy ? t.busy : canRevert ? t.revert : t.enhance

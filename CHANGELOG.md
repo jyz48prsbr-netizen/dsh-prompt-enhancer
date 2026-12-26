@@ -2,6 +2,15 @@
 
 本文件记录 `dsh-prompt-enhancer-workbuddy` 的版本变更。
 
+## 1.0.6 (2026-12-26)
+
+**修复**
+
+- 适配 DSH 0.4.0：input slot 重新提供 `useInput` / `inputActions`，客户端优先通过 `useInput(s => s.draft)` 读取草稿、`inputActions.setDraft()` 写回，解决升级 0.4.0 后按钮点击无反应或增强结果不回填的问题；0.3.x 保留 DOM 读取与写入回退。
+- 后端 HTTP 路由的同源信任检查改为优先使用 `connection.admit()`（DSH 0.4.0 已移除 `connection.requestRejection`），保留旧版检查回退。
+- 保留原有的取消、恢复原文、内容漂移保护与剪贴板兜底逻辑。
+
+
 ## 1.0.5 (2026-12-24)
 
 **变更**
