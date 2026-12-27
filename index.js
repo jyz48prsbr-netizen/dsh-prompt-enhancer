@@ -69,7 +69,33 @@ async function collectText(stream) {
   return { text, failure }
 }
 
+function resolveConnection(ctx) {
+  try {
+    return (typeof ctx.get === 'function' ? (ctx.get('connection', false) ?? ctx.get('connection')) : ctx.connection)
+  } catch { return undefined }
+}
+
+// DSH 0.4.0 resolves `connection.authentication` through the context the
+// connection service was READ from, not the one that provided it. Reading it
+// from the outer plugin context makes `admit()` reject every browser request.
+// Declare the registry in a child scope and read connection there.
+function captureConnection(ctx) {
+  let captured
+  try {
+    if (typeof ctx.inject === 'function') {
+      ctx.inject(['connection', 'connection:authentication'], (scoped) => {
+        scoped.effect(() => {
+          captured = resolveConnection(scoped)
+          return () => { captured = undefined }
+        }, 'prompt-enhancer: connection trust')
+      })
+    }
+  } catch {}
+  return () => captured ?? resolveConnection(ctx)
+}
+
 export function apply(ctx, config = {}) {
+  const connection = captureConnection(ctx)
   async function enhance(text) {
     if (typeof text !== 'string' || text.trim() === '') return { success: false, text: '', code: 'empty_input', error: 'Empty input' }
     const llm = ctx.get('llm', false)
@@ -98,21 +124,30 @@ export function apply(ctx, config = {}) {
       void (async () => {
         // same-origin trust check, fail-closed
         try {
-          const connection = ctx.get('connection', false)
-          const admit = connection?.admit
+          const conn = connection()
+          const admit = conn?.admit
           if (typeof admit === 'function') {
-            const admission = admit.call(connection, req)
+            const admission = admit.call(conn, req)
             if (admission && typeof admission.rejection === 'number') {
-              sendJson(res, admission.rejection, { success: false, code: 'forbidden', error: 'request rejected' }); return
+              const status = admission.rejection
+              sendJson(res, status, { success: false, code: 'forbidden', status, error: 'request rejected (' + status + ')' }); return
+            }
+            if (!admission || !admission.peer) {
+              sendJson(res, 403, { success: false, code: 'forbidden', status: 403, error: 'request rejected (403)' }); return
             }
           } else {
-            const reject = connection?.requestRejection
+            const reject = conn?.requestRejection
             if (typeof reject === 'function') {
-              const r = reject.call(connection, { headers: req.headers })
-              if (r !== undefined && r !== null) { sendJson(res, r, { success: false, code: 'forbidden', error: 'request rejected' }); return }
+              const r = reject.call(conn, { headers: req.headers })
+              if (r !== undefined && r !== null) {
+                sendJson(res, r, { success: false, code: 'forbidden', status: r, error: 'request rejected (' + r + ')' }); return
+              }
             }
           }
-        } catch { sendJson(res, 403, { success: false, code: 'forbidden', error: 'request rejected' }); return }
+        } catch (error) {
+          const reason = error instanceof Error ? error.message : String(error)
+          sendJson(res, 403, { success: false, code: 'forbidden', status: 403, error: 'request rejected (admission error: ' + reason + ')' }); return
+        }
         if (req.method !== 'POST') { res.writeHead(405, { allow: 'POST' }); res.end(); return }
         let payload
         try {

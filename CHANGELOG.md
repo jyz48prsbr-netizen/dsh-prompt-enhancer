@@ -2,6 +2,14 @@
 
 本文件记录 `dsh-prompt-enhancer-workbuddy` 的版本变更。
 
+## 1.0.8 (2026-12-28)
+
+**修复**
+
+- 修复 DSH 0.4.0 下同源准入误拒：改为在注入 `connection` 与 `connection.authentication` 的子作用域捕获 Host connection，再调用 `connection.admit()`，解决点击「增强提示词」报 `增强失败: request rejected` 的问题；旧版 DSH 的 `requestRejection` 回退保留。
+- 拒绝响应现在回传真实状态码与原因（如 `request rejected (401)`），便于排查；正常请求不受影响。
+
+
 ## 1.0.7 (2026-12-28)
 
 **变更**
