@@ -11,6 +11,18 @@ export const name = 'prompt-enhancer'
 // not-yet-ready service (the exact failure mode of earlier iterations).
 export const inject = []
 
+import z from '@deepseek-ai/schemastery'
+
+const valueOf = (field) => typeof field?.get === 'function' ? field.get() : field
+const editable = (schema) => schema.extra('volatile', true)
+
+// 插件设置：默认沿用当前窗口模型；指定模型时须同时填写 provider 与 model。
+export const Config = z.object({
+  mode: editable(z.union([z.const('current'), z.const('custom')]).default('current')),
+  provider: editable(z.string().loose()),
+  model: editable(z.string().loose()),
+}).loose()
+
 // ---- Verbatim from source: server.js Ur (systemPrompt) ----
 const UR = "You are a Prompt Engineering Expert specializing in improving user prompts for a development code assistant. When given a prompt, analyze and enhance it to create a more effective version while maintaining its core purpose. The requests are being made to an AI assistant that specializes in writing code.\n\n\tTASK: When given a prompt, analyze and enhance it to create a more effective version while maintaining its core purpose. The requests are being made to an AI assistant that specializes in writing code.\n\n\tANALYSIS PROCESS:\n\n\tEvaluate the original prompt:\n\tIdentify the main objective\n\tNote any ambiguities or gaps\n\tAssess the clarity of instructions\n\tCheck for missing context\n\tApply these prompt engineering principles:\n\tWrite clear, specific instructions\n\tInclude necessary context\n\tSet explicit parameters and constraints\n\tStructure the output format\n\tAdd relevant examples\n\tMatch tone and complexity to the use case\n\tRemove redundant information\n\tCreate the enhanced version:\n\tMaintain the original goal\n\tIncorporate identified improvements\n\tEnsure clarity and completeness\n\tBe realistic in the features to add\n\tDo NOT request guides/how-tos unless the user asks\n\tDo NOT ask for code snippets\n\tDo NOT suggest specific technologies unless mentioned in the user's prompt\n\tDo NOT explain HOW to do things, focus on WHAT\n\tDo NOT answer questions - expand/rewrite them to be more detailed\n\tIMPORTANT CONSTRAINTS:\n\t1. Language matching is the highest priority - You MUST strictly respond in the exact same language as the user's input. If the user writes in Chinese, respond in Chinese; if the user writes in English, respond in English; if the user uses another language, respond in that same language. Do not mix languages unless the user's input itself mixes languages.\n\t2. Keep the enhanced prompt concise - maximum length should be around 800 characters\n\tFORMAT: Provide only the enhanced prompt with no additional commentary.\n\n\tExample:\n\t\"A website for my dog\"\n\n\tEnhanced prompt:\n\t\"Design a personalized Next.js website dedicated to showcasing my dog. Include sections such as a photo gallery, a biography detailing the dog's breed, age, and personality traits, and a blog for sharing stories or updates about your dog's adventures. Add a contact form for visitors to reach out with questions or comments. Ensure the website is visually appealing and easy to navigate, with a responsive design that works well on both desktop and mobile devices.\"\n\n\tExample:\n\t\"Convert this to a friendly tone, maintain technical details but reduce bullets in favor of narrative. Remove any jargon like 'genie router'. Use canvas\"\n\n\tEnhanced prompt:\n\t\"Transform the provided content into a friendly narrative format while preserving all technical details. Minimize bullet points in favor of flowing prose. Eliminate any technical jargon such as 'genie router'. Incorporate the concept of using canvas elements naturally within the narrative structure to enhance the technical explanation.\"\n    "
 // ---- Verbatim from source: server.js Wr (user template) ----
@@ -68,8 +80,14 @@ function readBody(req, max) {
   })
 }
 function resolveRoute(ctx, config) {
-  let provider = typeof config.provider === 'string' && config.provider.trim() ? config.provider.trim() : undefined
-  let model = typeof config.model === 'string' && config.model.trim() ? config.model.trim() : undefined
+  let provider
+  let model
+  if (valueOf(config?.mode) === 'custom') {
+    const configuredProvider = valueOf(config?.provider)
+    const configuredModel = valueOf(config?.model)
+    if (typeof configuredProvider === 'string' && configuredProvider.trim()) provider = configuredProvider.trim()
+    if (typeof configuredModel === 'string' && configuredModel.trim()) model = configuredModel.trim()
+  }
   try {
     const sel = ctx.get('agentDefaultModel')?.currentSelection?.()
     if (!provider) provider = sel?.provider
@@ -89,33 +107,29 @@ async function collectText(stream) {
   return { text, failure }
 }
 
-function resolveConnection(ctx) {
-  try {
-    return (typeof ctx.get === 'function' ? (ctx.get('connection', false) ?? ctx.get('connection')) : ctx.connection)
-  } catch { return undefined }
-}
-
-// DSH 0.4.0 resolves `connection.authentication` through the context the
-// connection service was READ from, not the one that provided it. Reading it
-// from the outer plugin context makes `admit()` reject every browser request.
-// Declare the registry in a child scope and read connection there.
-function captureConnection(ctx) {
-  let captured
-  try {
-    if (typeof ctx.inject === 'function') {
-      ctx.inject(['connection', 'connection:authentication'], (scoped) => {
-        scoped.effect(() => {
-          captured = resolveConnection(scoped)
-          return () => { captured = undefined }
-        }, 'prompt-enhancer: connection trust')
-      })
-    }
-  } catch {}
-  return () => captured ?? resolveConnection(ctx)
-}
-
 export function apply(ctx, config = {}) {
-  const connection = captureConnection(ctx)
+  // DSH 0.4 的 connection.admit() 会在「读取 connection 的 context」上解析
+  // connection.authentication。门禁必须整体留在声明过该服务的子作用域中，
+  // 不能把连接对象或 admit 函数带回外层插件 context 再调用。
+  let gateCtx
+  const gateScope = ctx.inject(['connection', 'connection:authentication'], (scoped) => {
+    gateCtx = scoped
+    return () => { if (gateCtx === scoped) gateCtx = undefined }
+  })
+  const checkAdmission = (req) => {
+    const context = gateCtx ?? ctx
+    const connection = context.get?.('connection')
+    if (connection === undefined) return 503
+    const admit = connection.admit
+    if (typeof admit === 'function') {
+      const answer = admit.call(connection, req)
+      if (answer && typeof answer.rejection === 'number') return answer.rejection
+      return answer?.peer ? undefined : 403
+    }
+    const reject = connection.requestRejection
+    if (typeof reject === 'function') return reject.call(connection, { headers: req.headers })
+    return undefined
+  }
   async function enhance(text) {
     if (typeof text !== 'string' || text.trim() === '') return { success: false, text: '', code: 'empty_input', error: 'Empty input' }
     const llm = ctx.get('llm', false)
@@ -184,25 +198,10 @@ export function apply(ctx, config = {}) {
       void (async () => {
         // same-origin trust check, fail-closed
         try {
-          const conn = connection()
-          const admit = conn?.admit
-          if (typeof admit === 'function') {
-            const admission = admit.call(conn, req)
-            if (admission && typeof admission.rejection === 'number') {
-              const status = admission.rejection
-              sendJson(res, status, { success: false, code: 'forbidden', status, error: 'request rejected (' + status + ')' }); return
-            }
-            if (!admission || !admission.peer) {
-              sendJson(res, 403, { success: false, code: 'forbidden', status: 403, error: 'request rejected (403)' }); return
-            }
-          } else {
-            const reject = conn?.requestRejection
-            if (typeof reject === 'function') {
-              const r = reject.call(conn, { headers: req.headers })
-              if (r !== undefined && r !== null) {
-                sendJson(res, r, { success: false, code: 'forbidden', status: r, error: 'request rejected (' + r + ')' }); return
-              }
-            }
+          const rejection = checkAdmission(req)
+          if (rejection !== undefined && rejection !== null) {
+            const status = typeof rejection === 'number' ? rejection : 403
+            sendJson(res, status, { success: false, code: 'forbidden', status, error: 'request rejected (' + status + ')' }); return
           }
         } catch (error) {
           const reason = error instanceof Error ? error.message : String(error)
@@ -253,4 +252,7 @@ export function apply(ctx, config = {}) {
       try { registered = c.webServer.register({ kind: 'exact', path: ROUTE, handler: handler() }) } catch {}
     }
   })
+  ctx.effect(() => () => {
+    if (gateScope && typeof gateScope.dispose === 'function') void Promise.resolve(gateScope.dispose()).catch(() => {})
+  }, 'prompt-enhancer: connection trust')
 }

@@ -2,6 +2,17 @@
 
 本文件记录 `dsh-prompt-enhancer-workbuddy` 的版本变更。
 
+## 1.0.10 (2026-12-29)
+
+**修复**
+
+- 修复 DSH 0.4.0-rc.1 下的 `增强失败: request rejected (admission error: cannot get property "connection:authentication" without inject)`：同源门禁现在整体在注入 `connection` 与 `connection:authentication` 的子作用域中执行，不再把连接对象带回外层插件 context 调用 `admit()`。
+
+**新增**
+
+- 增加插件配置界面（设置 → 插件 → 增强提示词按钮）：可切换「沿用当前窗口模型」或「指定模型」，后者可填写 `provider` 与 `model`。配置即时生效，不重启插件。
+- 包作者信息改为 `Garnerye`。
+
 ## 1.0.9 (2026-12-29)
 
 **增强**

@@ -26,7 +26,7 @@ DeepSeek Harness 插件：在输入框**模型选择器左侧**增加「✦ 增�
 - 适配亮/暗主题 token 与 `prefers-reduced-motion`（关闭动效并跳过流式）
 - 流式期间若你手动编辑，立即停止写入并保留当前内容；等待阶段改稿则丢弃结果（内容漂移保护）
 - 写入失败时把结果复制到剪贴板兜底
-- 模型优先取插件配置 `provider`/`model`，否则跟随会话默认模型
+- 在「设置 → 插件 → 增强提示词按钮」里选择沿用当前窗口模型，或指定固定 `provider` / `model`
 
 ## 安装
 
@@ -34,7 +34,7 @@ DeepSeek Harness 插件：在输入框**模型选择器左侧**增加「✦ 增�
 dsh plugin --profile desktop add github:jyz48prsbr-netizen/dsh-prompt-enhancer
 ```
 
-安装后在 设置 → 插件 里确认已启用。
+安装后在 设置 → 插件 里确认已启用，并可配置增强模型。
 
 ## 说明
 
