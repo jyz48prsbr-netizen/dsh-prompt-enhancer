@@ -19,6 +19,9 @@ window.__ModuleLoader__.load({
 
     const API = '/api/prompt-enhancer'
     const SLOT = 'conversation.input.right'
+    const SETTINGS_SLOT = 'plugins.bundle.config'
+    const SETTINGS_KEY = 'dsh-prompt-enhancer-workbuddy'
+    const SETTINGS_NS = 'prompt-enhancer'
 
     const DICT = {
       zh: {
@@ -38,6 +41,25 @@ window.__ModuleLoader__.load({
         failCopy: '写入失败，结果已复制',
         failed: '增强失败',
         hint: '增强提示词：把草稿改写为更清晰具体的提示词',
+        settingsTitle: '增强模型',
+        settingsDescription: '选择增强提示词时使用的模型。保存后下一次增强立即生效，无需重启。',
+        modeLegend: '模型来源',
+        modeCurrent: '沿用当前窗口模型',
+        modeCurrentHint: '每次增强都使用当前会话窗口里选中的模型。',
+        modeCustom: '指定模型',
+        modeCustomHint: '始终使用下面填写的 Provider 与模型 ID。',
+        providerLabel: 'Provider',
+        providerPlaceholder: '例如 work2api',
+        modelLabel: '模型 ID',
+        modelPlaceholder: '例如 cn:deepseek-v4.1-flash',
+        save: '保存设置',
+        saving: '保存中…',
+        saved: '已保存，下一次增强即生效',
+        saveFailed: '保存失败，请重试',
+        invalidCustom: '指定模型时，请填写 Provider 和模型 ID',
+        loadingSettings: '正在读取设置…',
+        unavailableSettings: '当前窗口暂时无法编辑插件设置，请稍后重试或重启 DSH。',
+        readOnlySettings: '当前设置为只读。',
       },
       en: {
         enhance: 'Enhance prompt',
@@ -56,6 +78,25 @@ window.__ModuleLoader__.load({
         failCopy: 'Write failed, result copied',
         failed: 'Enhance failed',
         hint: 'Enhance prompt: rewrite the draft into a clearer, more specific prompt',
+        settingsTitle: 'Enhancement model',
+        settingsDescription: 'Choose which model rewrites your prompt. Saved changes apply to the next enhancement without a restart.',
+        modeLegend: 'Model source',
+        modeCurrent: 'Follow the current window model',
+        modeCurrentHint: 'Each enhancement uses the model selected in the current session window.',
+        modeCustom: 'Use a specific model',
+        modeCustomHint: 'Always use the provider and model ID below.',
+        providerLabel: 'Provider',
+        providerPlaceholder: 'e.g. work2api',
+        modelLabel: 'Model ID',
+        modelPlaceholder: 'e.g. cn:deepseek-v4.1-flash',
+        save: 'Save settings',
+        saving: 'Saving…',
+        saved: 'Saved. Applies to your next enhancement.',
+        saveFailed: 'Save failed. Try again.',
+        invalidCustom: 'Enter both a provider and a model ID when using a specific model.',
+        loadingSettings: 'Loading settings…',
+        unavailableSettings: 'Plugin settings are not editable in this window. Try again or restart DSH.',
+        readOnlySettings: 'Settings are read-only.',
       },
     }
 
@@ -191,6 +232,45 @@ window.__ModuleLoader__.load({
       '.dsh-pe-notice[data-tone="success"] { border-left: 3px solid var(--dsw-alias-state-success-primary, #22c55e); }',
       '.dsh-pe-sr { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }',
       '@media (prefers-reduced-motion: reduce) { .dsh-pe-btn { transition: none; } .dsh-pe-btn:active { transform: none; } .dsh-pe-orbit, .dsh-pe-core, .dsh-pe-dust, .dsh-pe-sheen::after, .dsh-pe-pop, .dsh-pe-ripple, .dsh-pe-spark, .dsh-pe-pulse, .dsh-pe-notice, .dsh-pe-idle-core, .dsh-pe-hover-orbit, .dsh-pe-hover-dust { animation: none !important; } .dsh-pe-dust, .dsh-pe-sheen, .dsh-pe-aura { display: none; } .dsh-pe-ripple, .dsh-pe-spark, .dsh-pe-pulse { opacity: 0; } }',
+    ].join('\n')
+
+    // 插件设置面板样式：沿用宿主主题 token，与 DSH 设置页保持一致的视觉语言。
+    const SETTINGS_CSS = [
+      '.dsh-pe-settings { --pe-accent: var(--dsw-alias-brand-primary, #4d70ff); display: grid; gap: 14px; max-width: 760px; color: var(--dsw-alias-label-primary, inherit); font-size: 13px; line-height: 1.5; }',
+      '.dsh-pe-settings-head { display: grid; gap: 4px; }',
+      '.dsh-pe-settings-title { margin: 0; font-size: 14px; font-weight: 600; color: var(--dsw-alias-label-primary, inherit); }',
+      '.dsh-pe-settings-desc { margin: 0; color: var(--dsw-alias-label-secondary, rgba(127, 127, 127, .95)); }',
+      '.dsh-pe-modes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; min-width: 0; margin: 0; padding: 0; border: 0; }',
+      '.dsh-pe-mode { position: relative; display: flex; align-items: flex-start; gap: 9px; min-width: 0; margin: 0; padding: 11px 12px; border: 1px solid var(--dsw-alias-border-l1, rgba(127, 127, 127, .25)); border-radius: 10px; background: var(--dsw-alias-bg-layer-1, transparent); cursor: pointer; transition: border-color .15s ease, background-color .15s ease; }',
+      '.dsh-pe-mode:hover { border-color: var(--dsw-alias-border-l2, rgba(127, 127, 127, .45)); }',
+      '.dsh-pe-mode:has(input:checked) { border-color: var(--pe-accent); background: color-mix(in srgb, var(--pe-accent) 8%, transparent); }',
+      '.dsh-pe-mode:has(input:focus-visible) { outline: 2px solid var(--pe-accent); outline-offset: 2px; }',
+      '.dsh-pe-mode:has(input:disabled) { cursor: not-allowed; opacity: .62; }',
+      '.dsh-pe-mode input { flex: none; margin: 3px 0 0; accent-color: var(--pe-accent); }',
+      '.dsh-pe-mode-copy { display: grid; gap: 2px; min-width: 0; }',
+      '.dsh-pe-mode-title { font-weight: 600; color: var(--dsw-alias-label-primary, inherit); }',
+      '.dsh-pe-mode-hint { font-size: 12px; line-height: 1.45; color: var(--dsw-alias-label-secondary, rgba(127, 127, 127, .95)); }',
+      '.dsh-pe-fields { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 10px; transition: opacity .15s ease; }',
+      '.dsh-pe-fields[data-disabled="true"] { opacity: .6; }',
+      '.dsh-pe-field { display: grid; gap: 5px; min-width: 0; }',
+      '.dsh-pe-field label { font-weight: 500; color: var(--dsw-alias-label-primary, inherit); }',
+      '.dsh-pe-input { box-sizing: border-box; width: 100%; height: 34px; padding: 0 10px; border: 1px solid var(--dsw-alias-border-l1, rgba(127, 127, 127, .3)); border-radius: 8px; background: var(--dsw-alias-bg-base, transparent); color: var(--dsw-alias-label-primary, inherit); font: inherit; outline: none; transition: border-color .15s ease, box-shadow .15s ease; }',
+      '.dsh-pe-input::placeholder { color: var(--dsw-alias-label-secondary, rgba(127, 127, 127, .8)); opacity: .75; }',
+      '.dsh-pe-input:hover:not(:disabled) { border-color: var(--dsw-alias-border-l2, rgba(127, 127, 127, .5)); }',
+      '.dsh-pe-input:focus-visible { border-color: var(--pe-accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--pe-accent) 22%, transparent); }',
+      '.dsh-pe-input:disabled { cursor: not-allowed; }',
+      '.dsh-pe-settings-note { margin: 0; font-size: 12px; color: var(--dsw-alias-label-secondary, rgba(127, 127, 127, .95)); }',
+      '.dsh-pe-settings-error { color: var(--dsw-alias-state-error-primary, #ec1313); }',
+      '.dsh-pe-settings-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }',
+      '.dsh-pe-save { height: 32px; padding: 0 16px; border: 0; border-radius: 8px; background: var(--pe-accent); color: #fff; font: inherit; font-weight: 600; cursor: pointer; transition: filter .15s ease, opacity .15s ease; }',
+      '.dsh-pe-save:hover:not(:disabled) { filter: brightness(1.08); }',
+      '.dsh-pe-save:focus-visible { outline: 2px solid var(--pe-accent); outline-offset: 2px; }',
+      '.dsh-pe-save:disabled { cursor: not-allowed; opacity: .45; }',
+      '.dsh-pe-status { font-size: 12px; color: var(--dsw-alias-label-secondary, rgba(127, 127, 127, .95)); }',
+      '.dsh-pe-status[data-tone="success"] { color: var(--dsw-alias-state-success-primary, #22c55e); }',
+      '.dsh-pe-status[data-tone="error"] { color: var(--dsw-alias-state-error-primary, #ec1313); }',
+      '@media (max-width: 640px) { .dsh-pe-modes, .dsh-pe-fields { grid-template-columns: 1fr; } }',
+      '@media (prefers-reduced-motion: reduce) { .dsh-pe-mode, .dsh-pe-input, .dsh-pe-fields, .dsh-pe-save { transition: none; } }',
     ].join('\n')
 
     const DUST_STAR = 'M0 -1.6L.45 -.45 1.6 0 .45 .45 0 1.6 -.45 .45 -1.6 0 -.45 -.45Z'
@@ -442,10 +522,151 @@ window.__ModuleLoader__.load({
       )
     }
 
+    // 订阅 Host 配置表单；未就绪时返回只读占位，避免表单闪出默认值。
+    function useSettingsSnapshot(form) {
+      const [snapshot, setSnapshot] = useState(() => form?.getSnapshot?.() ?? { status: 'unavailable', writable: false })
+      useEffect(() => {
+        if (!form || typeof form.getSnapshot !== 'function' || typeof form.subscribe !== 'function') return undefined
+        const update = () => setSnapshot(form.getSnapshot())
+        update()
+        return form.subscribe(update)
+      }, [form])
+      return snapshot
+    }
+
+    // 插件配置面板：沿用当前窗口模型，或使用固定 provider/model 路由。
+    function EnhancerSettings(props) {
+      const t = DICT[lang()]
+      const form = props?.form
+      const snapshot = useSettingsSnapshot(form)
+      const hostValue = snapshot?.value
+      const hostMode = hostValue?.mode === 'custom' ? 'custom' : 'current'
+      const hostProvider = typeof hostValue?.provider === 'string' ? hostValue.provider : ''
+      const hostModel = typeof hostValue?.model === 'string' ? hostValue.model : ''
+      const [draft, setDraft] = useState({ mode: hostMode, provider: hostProvider, model: hostModel })
+      const [dirty, setDirty] = useState(false)
+      const [saving, setSaving] = useState(false)
+      const [message, setMessage] = useState(null)
+      const revision = snapshot?.revision
+
+      // 外部配置更新时同步草稿，但保留尚未保存的本地编辑。
+      useEffect(() => {
+        if (snapshot?.status !== 'ready' || dirty) return
+        setDraft(prev => (prev.mode === hostMode && prev.provider === hostProvider && prev.model === hostModel)
+          ? prev
+          : { mode: hostMode, provider: hostProvider, model: hostModel })
+      }, [snapshot?.status, revision, hostMode, hostProvider, hostModel, dirty])
+
+      const custom = draft.mode === 'custom'
+      const trimmedProvider = draft.provider.trim()
+      const trimmedModel = draft.model.trim()
+      const invalid = custom && (!trimmedProvider || !trimmedModel)
+      const readOnly = snapshot?.writable === false
+      const editable = snapshot?.status === 'ready' && !!form && !readOnly
+
+      const edit = (patch) => {
+        setDraft(prev => ({ ...prev, ...patch }))
+        setDirty(true)
+        setMessage(null)
+      }
+
+      const onSave = useCallback(async () => {
+        if (!editable || invalid || saving || !dirty) return
+        setSaving(true)
+        setMessage(null)
+        try {
+          const accepted = await form.mutate([
+            { op: 'set', path: ['mode'], value: draft.mode },
+            { op: 'set', path: ['provider'], value: trimmedProvider },
+            { op: 'set', path: ['model'], value: trimmedModel },
+          ], snapshot.revision)
+          if (accepted) {
+            setDirty(false)
+            setMessage({ tone: 'success', text: t.saved })
+          } else {
+            setMessage({ tone: 'error', text: t.saveFailed })
+          }
+        } catch {
+          setMessage({ tone: 'error', text: t.saveFailed })
+        } finally {
+          setSaving(false)
+        }
+      }, [editable, invalid, saving, dirty, form, draft.mode, trimmedProvider, trimmedModel, snapshot?.revision, t])
+
+      if (snapshot?.status === 'loading') {
+        return h('div', { className: 'dsh-pe-settings' },
+          h('style', null, SETTINGS_CSS),
+          h('p', { className: 'dsh-pe-settings-note', role: 'status' }, t.loadingSettings))
+      }
+      if (snapshot?.status !== 'ready') {
+        return h('div', { className: 'dsh-pe-settings' },
+          h('style', null, SETTINGS_CSS),
+          h('p', { className: 'dsh-pe-settings-note', role: 'status' }, t.unavailableSettings))
+      }
+
+      const options = [
+        ['current', t.modeCurrent, t.modeCurrentHint],
+        ['custom', t.modeCustom, t.modeCustomHint],
+      ]
+
+      return h('div', { className: 'dsh-pe-settings' },
+        h('style', null, SETTINGS_CSS),
+        h('header', { className: 'dsh-pe-settings-head' },
+          h('h3', { className: 'dsh-pe-settings-title' }, t.settingsTitle),
+          h('p', { className: 'dsh-pe-settings-desc' }, t.settingsDescription)
+        ),
+        h('fieldset', { className: 'dsh-pe-modes', 'aria-label': t.modeLegend },
+          options.map(([value, title, hint]) => h('label', { key: value, className: 'dsh-pe-mode' },
+            h('input', {
+              type: 'radio', name: 'dsh-pe-model-source', value, checked: draft.mode === value,
+              disabled: !editable || saving, onChange: () => edit({ mode: value }),
+            }),
+            h('span', { className: 'dsh-pe-mode-copy' },
+              h('span', { className: 'dsh-pe-mode-title' }, title),
+              h('span', { className: 'dsh-pe-mode-hint' }, hint)
+            )
+          ))
+        ),
+        h('div', { className: 'dsh-pe-fields', 'data-disabled': custom ? 'false' : 'true' },
+          h('div', { className: 'dsh-pe-field' },
+            h('label', { htmlFor: 'dsh-pe-provider' }, t.providerLabel),
+            h('input', {
+              id: 'dsh-pe-provider', className: 'dsh-pe-input', type: 'text', value: draft.provider,
+              placeholder: t.providerPlaceholder, disabled: !editable || saving || !custom,
+              spellCheck: false, autoComplete: 'off', onChange: event => edit({ provider: event.target.value }),
+            })
+          ),
+          h('div', { className: 'dsh-pe-field' },
+            h('label', { htmlFor: 'dsh-pe-model' }, t.modelLabel),
+            h('input', {
+              id: 'dsh-pe-model', className: 'dsh-pe-input', type: 'text', value: draft.model,
+              placeholder: t.modelPlaceholder, disabled: !editable || saving || !custom,
+              spellCheck: false, autoComplete: 'off', onChange: event => edit({ model: event.target.value }),
+            })
+          )
+        ),
+        invalid ? h('p', { className: 'dsh-pe-settings-note dsh-pe-settings-error', role: 'alert' }, t.invalidCustom) : null,
+        h('div', { className: 'dsh-pe-settings-foot' },
+          h('button', {
+            type: 'button', className: 'dsh-pe-save', disabled: !editable || saving || !dirty || invalid, onClick: onSave,
+          }, saving ? t.saving : t.save),
+          readOnly ? h('span', { className: 'dsh-pe-status' }, t.readOnlySettings) : null,
+          message ? h('span', {
+            className: 'dsh-pe-status', 'data-tone': message.tone, role: 'status', 'aria-live': 'polite',
+          }, message.text) : null
+        )
+      )
+    }
+
     return {
-      inject: ['slots'],
+      inject: ['slots', 'configForms'],
       apply(ctx) {
         ctx.slots.inject(SLOT, () => ctx.slots.register({ name: SLOT, id: 'prompt-enhancer', order: 20 }, EnhanceButton))
+        const form = ctx.configForms.get(SETTINGS_NS)
+        ctx.slots.inject(SETTINGS_SLOT, () => ctx.slots.register({
+          name: SETTINGS_SLOT, key: SETTINGS_KEY, order: 20,
+          inject: () => ({ form }),
+        }, EnhancerSettings))
       },
     }
   },

@@ -32,9 +32,9 @@ function admissionFacts(req) {
 
 // 插件设置：默认沿用当前窗口模型；指定模型时须同时填写 provider 与 model。
 export const Config = z.object({
-  mode: z.union([z.const('current'), z.const('custom')]).default('current').description('增强模型来源：current 沿用当前窗口模型，custom 使用下方指定模型'),
-  provider: z.string().default('').description('指定模型的 provider；仅 mode=custom 时生效'),
-  model: z.string().default('').description('指定模型的 model id；仅 mode=custom 时生效'),
+  mode: z.union([z.const('current'), z.const('custom')]).default('current').description('增强模型来源：current 沿用当前窗口模型，custom 使用下方指定模型').volatile(),
+  provider: z.string().default('').description('指定模型的 provider；仅 mode=custom 时生效').volatile(),
+  model: z.string().default('').description('指定模型的 model id；仅 mode=custom 时生效').volatile(),
 })
 
 // ---- Verbatim from source: server.js Ur (systemPrompt) ----
