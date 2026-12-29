@@ -1,0 +1,649 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>dsh-prompt-enhancer 1.0.9 · 交互效果演示</title>
+<style>
+  /* ===== DSH 0.4.0-rc.1 主题 token（从运行实例读取的计算值） ===== */
+  body {
+    --dsw-alias-interactive-bg-hover: #2631480f;
+    --dsw-alias-interactive-bg-active: #2631481a;
+    --dsw-alias-state-success-primary: #22c55e;
+    --dsw-alias-state-success-secondary: #4ed17e;
+    --dsw-alias-state-error-primary: #ec1313;
+    --dsw-alias-state-warn-primary: #f59e0b;
+    --dsw-alias-tooltip-bg: #2c2c2e;
+    --dsw-alias-toast-bg: #353638;
+    --dsw-alias-label-primary: #0f1115;
+    --dsw-alias-label-primary-dimmed: #151517;
+    --dsw-alias-label-primary-inverted: #fff;
+    --dsw-alias-border-l1: #0000000a;
+    --dsw-alias-border-l2: #0000001a;
+    --dsw-alias-bg-layer-1: #ffffff;
+    --dsw-alias-bg-layer-2: #ffffff;
+    --dsw-alias-brand-primary: #0f1115;
+    --page-bg: #f3f4f6;
+    --page-panel: #ffffff;
+    --page-muted: #6b7280;
+    --page-border: #e5e7eb;
+    --composer-bg: #ffffff;
+    --composer-border: #e2e5ea;
+    --placeholder: #9ca3af;
+    --send-bg: #4f7df3;
+    --chip-bg: #eef0f4;
+  }
+  body[data-ds-dark-theme] {
+    --dsw-alias-interactive-bg-hover: #ffffff14;
+    --dsw-alias-interactive-bg-active: #ffffff24;
+    --dsw-alias-state-success-primary: #22c55e;
+    --dsw-alias-state-success-secondary: #4ed17e;
+    --dsw-alias-state-error-primary: #f25a5a;
+    --dsw-alias-tooltip-bg: #43454a;
+    --dsw-alias-toast-bg: #43454a;
+    --dsw-alias-label-primary: #f9fafb;
+    --dsw-alias-label-primary-dimmed: #e5e7eb;
+    --dsw-alias-label-primary-inverted: #353638;
+    --dsw-alias-border-l1: #ffffff0f;
+    --dsw-alias-border-l2: #ffffff1f;
+    --dsw-alias-bg-layer-1: #232324;
+    --dsw-alias-bg-layer-2: #2c2c2e;
+    --dsw-alias-brand-primary: #f9fafb;
+    --page-bg: #18181a;
+    --page-panel: #202022;
+    --page-muted: #9ca3af;
+    --page-border: #ffffff14;
+    --composer-bg: #2c2c2e;
+    --composer-border: #ffffff1f;
+    --placeholder: #8b8f98;
+    --send-bg: #4f7df3;
+    --chip-bg: #2f3033;
+  }
+
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    background: var(--page-bg);
+    color: var(--dsw-alias-label-primary);
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", sans-serif;
+    font-size: 14px;
+    line-height: 1.6;
+    transition: background-color .2s ease, color .2s ease;
+  }
+  .page { max-width: 1040px; margin: 0 auto; padding: 28px 24px 64px; }
+  .page-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 20px; flex-wrap: wrap; margin-bottom: 20px; }
+  .page-head h1 { margin: 0 0 6px; font-size: 20px; font-weight: 650; letter-spacing: .01em; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .badge { font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 18%, transparent); color: var(--dsw-alias-state-warn-primary); border: 1px solid color-mix(in srgb, var(--dsw-alias-state-warn-primary) 45%, transparent); }
+  .page-head p { margin: 0; font-size: 13px; color: var(--page-muted); max-width: 620px; }
+  .controls { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+  .seg { display: inline-flex; background: var(--chip-bg); border-radius: 10px; padding: 3px; gap: 2px; }
+  .seg button { border: 0; background: transparent; color: var(--page-muted); font: inherit; font-size: 12px; padding: 4px 12px; border-radius: 8px; cursor: pointer; }
+  .seg button[aria-pressed="true"] { background: var(--page-panel); color: var(--dsw-alias-label-primary); box-shadow: 0 1px 3px rgba(0,0,0,.12); font-weight: 600; }
+  .check { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--page-muted); cursor: pointer; user-select: none; }
+  .check input { accent-color: var(--dsw-alias-brand-primary); width: 14px; height: 14px; }
+
+  .panel { background: var(--page-panel); border: 1px solid var(--page-border); border-radius: 16px; padding: 20px 22px 22px; margin-bottom: 18px; box-shadow: 0 1px 2px rgba(0,0,0,.04); }
+  .panel h2 { margin: 0 0 4px; font-size: 15px; font-weight: 650; }
+  .panel .sub { margin: 0 0 16px; font-size: 12.5px; color: var(--page-muted); }
+  .panel .sub code, .notes code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 11.5px; background: var(--chip-bg); border-radius: 5px; padding: 1px 5px; }
+
+  /* ===== 模拟 DSH composer ===== */
+  .composer { background: var(--composer-bg); border: 1px solid var(--composer-border); border-radius: 18px; padding: 14px 14px 10px; transition: border-color .16s ease, box-shadow .16s ease; }
+  .composer:focus-within { border-color: color-mix(in srgb, var(--dsw-alias-brand-primary) 30%, var(--composer-border)); box-shadow: 0 0 0 3px color-mix(in srgb, var(--dsw-alias-brand-primary) 8%, transparent); }
+  .draft { min-height: 62px; max-height: 180px; overflow: auto; outline: none; font-size: 14px; line-height: 1.65; white-space: pre-wrap; word-break: break-word; padding: 2px 2px 8px; }
+  .draft:empty::before { content: attr(data-placeholder); color: var(--placeholder); pointer-events: none; }
+  .toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-top: 4px; }
+  .toolbar-left { display: flex; align-items: center; gap: 10px; color: var(--page-muted); }
+  .icon-ghost { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; border: 0; background: transparent; color: inherit; border-radius: 999px; cursor: pointer; opacity: .8; }
+  .icon-ghost:hover { opacity: 1; background: var(--dsw-alias-interactive-bg-hover); }
+  .toolbar-right { display: flex; align-items: center; gap: 12px; }
+  .model { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--dsw-alias-label-primary-dimmed); opacity: .85; white-space: nowrap; }
+  .model svg { opacity: .6; }
+  .send { width: 32px; height: 32px; border-radius: 999px; border: 0; background: var(--send-bg); color: #fff; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; opacity: .95; }
+  .send:hover { filter: brightness(1.06); }
+  .hint-row { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-top: 10px; font-size: 12px; color: var(--page-muted); }
+
+  /* ===== 与插件 client.js 完全一致的交互样式（dsh-pe-*） ===== */
+  @keyframes dsh-pe-orbit { to { transform: rotate(360deg); } }
+  @keyframes dsh-pe-twinkle { 0%, 100% { opacity: 0; transform: scale(.35); } 38%, 58% { opacity: .95; transform: scale(1); } }
+  @keyframes dsh-pe-sheen { 0% { transform: translateX(-160%) rotate(18deg); opacity: 0; } 35% { opacity: .5; } 100% { transform: translateX(340%) rotate(18deg); opacity: 0; } }
+  @keyframes dsh-pe-ripple { 0% { transform: scale(.45); opacity: .55; } 100% { transform: scale(2.15); opacity: 0; } }
+  @keyframes dsh-pe-spark { 0% { opacity: 0; transform: translate(-50%, -50%) scale(.4); } 25% { opacity: 1; } 100% { opacity: 0; transform: translate(calc(-50% + var(--pe-dx, 0px)), calc(-50% + var(--pe-dy, 0px))) scale(.3); } }
+  @keyframes dsh-pe-pop { 0% { transform: scale(.3); opacity: 0; } 60% { transform: scale(1.18); opacity: 1; } 100% { transform: scale(1); opacity: 1; } }
+  @keyframes dsh-pe-pulse { 0% { transform: scale(.8); opacity: .55; } 100% { transform: scale(2.1); opacity: 0; } }
+  @keyframes dsh-pe-breathe { 0%, 100% { transform: scale(.86); opacity: .65; } 50% { transform: scale(1.06); opacity: 1; } }
+  @keyframes dsh-pe-notice-in { from { opacity: 0; transform: translateY(4px) scale(.96); } to { opacity: 1; transform: none; } }
+  .dsh-pe-root { --pe-accent: #b8862b; position: relative; display: inline-flex; align-items: center; }
+  body[data-ds-dark-theme] .dsh-pe-root { --pe-accent: #e8c56a; }
+  .dsh-pe-btn { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 0; height: 26px; min-width: 26px; padding: 0 4px; border: 0; border-radius: 999px; background: transparent; color: inherit; font: inherit; font-size: 12px; line-height: 1; cursor: pointer; opacity: .78; overflow: visible; transition: background-color .16s ease, opacity .16s ease, transform .12s ease; -webkit-tap-highlight-color: transparent; }
+  .dsh-pe-btn:hover { opacity: 1; background: var(--dsw-alias-interactive-bg-hover, rgba(127, 127, 127, .14)); }
+  .dsh-pe-btn:active { transform: scale(.86); background: var(--dsw-alias-interactive-bg-active, rgba(127, 127, 127, .22)); transition-duration: .06s; }
+  .dsh-pe-btn:focus-visible { opacity: 1; outline: 2px solid var(--dsw-alias-brand-primary, currentColor); outline-offset: 1px; }
+  .dsh-pe-btn[data-state="busy"], .dsh-pe-btn[data-state="success"], .dsh-pe-btn[data-state="revert"] { opacity: 1; }
+  .dsh-pe-btn[data-state="success"] { cursor: default; }
+  .dsh-pe-btn[data-state="busy"] { padding: 0; }
+  .dsh-pe-glyph { position: relative; z-index: 1; display: inline-flex; align-items: center; justify-content: center; width: 15px; height: 15px; flex: none; }
+  .dsh-pe-glyph--busy { width: 24px; height: 24px; }
+  .dsh-pe-orbit { transform-origin: 12px 12px; transform-box: view-box; animation: dsh-pe-orbit .9s linear infinite; filter: drop-shadow(0 0 1.5px color-mix(in srgb, var(--pe-accent) 45%, transparent)); }
+  .dsh-pe-comet { filter: drop-shadow(0 0 1.5px var(--pe-accent)) drop-shadow(0 0 4px color-mix(in srgb, var(--pe-accent) 55%, transparent)); }
+  .dsh-pe-core { transform-origin: 12px 12px; transform-box: view-box; animation: dsh-pe-breathe 1.2s ease-in-out infinite; }
+  .dsh-pe-dust { fill: var(--pe-accent); opacity: 0; transform-origin: 0 0; animation: dsh-pe-twinkle 1.8s ease-in-out infinite; }
+  .dsh-pe-sheen { position: absolute; inset: 0; border-radius: 50%; overflow: hidden; pointer-events: none; }
+  /* idle / hover：悬停时星芒呼吸 + 环绕发光粒子 + 星尘闪烁 + 流光扫过（未悬停时暂停，避免空转） */
+  .dsh-pe-aura { position: absolute; inset: 1px; z-index: 0; pointer-events: none; opacity: 0; transition: opacity .18s ease; }
+  .dsh-pe-btn[data-state="idle"]:hover .dsh-pe-aura, .dsh-pe-btn.force-hover .dsh-pe-aura { opacity: 1; }
+  .dsh-pe-hover-orbit { transform-origin: 12px 12px; transform-box: view-box; animation: dsh-pe-orbit 2.4s linear infinite; animation-play-state: paused; }
+  .dsh-pe-hover-particle { fill: var(--pe-accent); filter: drop-shadow(0 0 1.2px var(--pe-accent)) drop-shadow(0 0 3px color-mix(in srgb, var(--pe-accent) 50%, transparent)); }
+  .dsh-pe-hover-dust { fill: var(--pe-accent); transform-origin: 0 0; animation: dsh-pe-twinkle 1.8s ease-in-out infinite; animation-play-state: paused; }
+  .dsh-pe-aura .dsh-pe-sheen::after { animation-play-state: paused; }
+  .dsh-pe-btn[data-state="idle"]:hover .dsh-pe-hover-orbit, .dsh-pe-btn.force-hover .dsh-pe-hover-orbit,
+  .dsh-pe-btn[data-state="idle"]:hover .dsh-pe-hover-dust, .dsh-pe-btn.force-hover .dsh-pe-hover-dust,
+  .dsh-pe-btn[data-state="idle"]:hover .dsh-pe-sheen::after, .dsh-pe-btn.force-hover .dsh-pe-sheen::after { animation-play-state: running; }
+  .dsh-pe-idle-core { display: inline-flex; }
+  .dsh-pe-btn[data-state="idle"]:hover .dsh-pe-idle-core, .dsh-pe-btn.force-hover .dsh-pe-idle-core { animation: dsh-pe-breathe 1.4s ease-in-out infinite; }
+  .dsh-pe-sheen::after { content: ''; position: absolute; top: -35%; bottom: -35%; left: 0; width: 26%; background: linear-gradient(105deg, transparent, color-mix(in srgb, var(--pe-accent) 40%, transparent) 50%, transparent); filter: blur(1px); opacity: 0; animation: dsh-pe-sheen 1.25s ease-in-out infinite; }
+  .dsh-pe-pop { animation: dsh-pe-pop .42s cubic-bezier(.2, 1.5, .4, 1); transform-origin: center; }
+  .dsh-pe-fx { position: absolute; inset: 0; z-index: 1; pointer-events: none; }
+  .dsh-pe-ripple { position: absolute; inset: 0; border-radius: 999px; border: 1.5px solid var(--pe-accent); animation: dsh-pe-ripple .42s ease-out forwards; }
+  .dsh-pe-spark { position: absolute; left: 50%; top: 50%; width: 5px; height: 5px; background: var(--pe-accent); clip-path: polygon(50% 0, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 38%); opacity: 0; animation: dsh-pe-spark .46s ease-out forwards; }
+  .dsh-pe-pulse { position: absolute; inset: 0; border-radius: 999px; border: 1.5px solid var(--dsw-alias-state-success-primary, #22c55e); animation: dsh-pe-pulse .7s ease-out forwards; }
+  .dsh-pe-notice { position: absolute; left: 0; bottom: calc(100% + 8px); z-index: 30; width: max-content; max-width: 260px; padding: 5px 10px; border-radius: 8px; background: var(--dsw-alias-tooltip-bg, var(--dsw-alias-toast-bg, #2c2c2e)); color: #fff; font-size: 12px; line-height: 1.4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; box-shadow: 0 6px 18px rgba(0, 0, 0, .18); pointer-events: none; animation: dsh-pe-notice-in .18s ease-out; }
+  .dsh-pe-notice[data-tone="error"] { border-left: 3px solid var(--dsw-alias-state-error-primary, #ec1313); }
+  .dsh-pe-notice[data-tone="error"] { white-space: normal; overflow-wrap: anywhere; text-overflow: clip; width: max-content; max-width: 300px; }
+  .dsh-pe-notice[data-tone="success"] { border-left: 3px solid var(--dsw-alias-state-success-primary, #22c55e); }
+  .dsh-pe-sr { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+  /* 流式写入时跟随文本尾部的光标 */
+  .dsh-pe-caret { display: inline-block; width: 2px; height: 1.05em; margin-left: 1px; vertical-align: -0.16em; border-radius: 1px; background: var(--pe-accent, #b8862b); animation: dsh-pe-caret-blink .9s steps(1) infinite; }
+  @keyframes dsh-pe-caret-blink { 0%, 55% { opacity: 1; } 56%, 100% { opacity: .15; } }
+  /* 静态状态一览里冻结动画，停在一个有代表性的帧 */
+  .is-frozen .dsh-pe-ripple, .is-frozen .dsh-pe-spark { animation-play-state: paused; animation-delay: -.14s; }
+  .is-frozen .dsh-pe-pulse { animation-play-state: paused; animation-delay: -.2s; }
+  .dsh-pe-btn.force-hover { opacity: 1; background: var(--dsw-alias-interactive-bg-hover, rgba(127, 127, 127, .14)); }
+  .gallery .dsh-pe-btn { pointer-events: none; }
+
+  /* 减少动态效果：与插件里的 prefers-reduced-motion 规则一致，mock 里额外支持手动开关 */
+  @media (prefers-reduced-motion: reduce) {
+    .dsh-pe-btn { transition: none; }
+    .dsh-pe-btn:active { transform: none; }
+    .dsh-pe-orbit, .dsh-pe-core, .dsh-pe-dust, .dsh-pe-sheen::after, .dsh-pe-pop, .dsh-pe-ripple, .dsh-pe-spark, .dsh-pe-pulse, .dsh-pe-notice, .dsh-pe-idle-core, .dsh-pe-hover-orbit, .dsh-pe-hover-dust { animation: none !important; }
+    .dsh-pe-dust, .dsh-pe-sheen, .dsh-pe-aura { display: none; }
+    .dsh-pe-ripple, .dsh-pe-spark, .dsh-pe-pulse { opacity: 0; }
+  }
+  html.reduce-motion .dsh-pe-btn { transition: none; }
+  html.reduce-motion .dsh-pe-btn:active { transform: none; }
+  html.reduce-motion .dsh-pe-orbit, html.reduce-motion .dsh-pe-core, html.reduce-motion .dsh-pe-dust, html.reduce-motion .dsh-pe-sheen::after, html.reduce-motion .dsh-pe-pop, html.reduce-motion .dsh-pe-ripple, html.reduce-motion .dsh-pe-spark, html.reduce-motion .dsh-pe-pulse, html.reduce-motion .dsh-pe-notice, html.reduce-motion .dsh-pe-idle-core, html.reduce-motion .dsh-pe-hover-orbit, html.reduce-motion .dsh-pe-hover-dust { animation: none !important; }
+  html.reduce-motion .dsh-pe-dust, html.reduce-motion .dsh-pe-sheen, html.reduce-motion .dsh-pe-aura { display: none; }
+  html.reduce-motion .dsh-pe-ripple, html.reduce-motion .dsh-pe-spark, html.reduce-motion .dsh-pe-pulse { opacity: 0; }
+
+  /* ===== 状态一览 ===== */
+  .gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; }
+  .g-item { background: var(--page-bg); border: 1px solid var(--page-border); border-radius: 12px; padding: 12px 14px 14px; }
+  .g-item .g-title { font-size: 12px; font-weight: 600; margin-bottom: 2px; }
+  .g-item .g-desc { font-size: 11.5px; color: var(--page-muted); margin-bottom: 10px; min-height: 17px; }
+  .g-row { display: flex; align-items: center; justify-content: flex-end; gap: 12px; min-height: 44px; padding: 0 12px; background: var(--composer-bg); border: 1px solid var(--composer-border); border-radius: 12px; }
+  .g-row .model { font-size: 11.5px; }
+  .g-notice-demo { margin-top: 10px; display: flex; justify-content: flex-end; }
+  .dsh-pe-notice--static { position: static; animation: none; }
+
+  /* ===== 改动前对照 ===== */
+  .old-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .old-btn { width: 26px; height: 26px; display: inline-flex; align-items: center; justify-content: center; padding: 0; border: 0; background: transparent; color: inherit; cursor: pointer; opacity: 1; }
+  .old-btn.busy { opacity: .55; }
+  .old-caption { font-size: 12px; color: var(--page-muted); }
+
+  /* ===== 说明 ===== */
+  .notes { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px 28px; font-size: 12.5px; color: var(--page-muted); }
+  .notes h3 { margin: 0 0 6px; font-size: 12.5px; color: var(--dsw-alias-label-primary); font-weight: 650; }
+  .notes ul { margin: 0; padding-left: 18px; }
+  .notes li { margin-bottom: 4px; }
+</style>
+</head>
+<body>
+<div class="page">
+  <header class="page-head">
+    <div>
+      <h1>dsh-prompt-enhancer · 交互效果演示 <span class="badge">1.0.9 · 可交互</span></h1>
+      <p>这是 PR 的交互演示页：与插件 <code>client.js</code> 1.0.9 使用同一套 <code>dsh-pe-*</code> 样式与状态机，用假模型模拟「首字延迟 → 流式写入」。不需要安装插件，直接点下面的 ✦ 就能走完整个流程。真实插件在 DSH 中由宿主 SSE 推送、逐帧写入输入框（见 <code>index.js</code> <code>streamEnhance</code> 与 <code>client.js</code>）。</p>
+    </div>
+    <div class="controls">
+      <div class="seg" role="group" aria-label="主题">
+        <button type="button" id="theme-light" aria-pressed="true">亮色</button>
+        <button type="button" id="theme-dark" aria-pressed="false">暗色</button>
+      </div>
+      <label class="check"><input type="checkbox" id="toggle-motion"> 减少动态效果</label>
+      <label class="check"><input type="checkbox" id="toggle-fail"> 模拟增强失败</label>
+    </div>
+  </header>
+
+  <section class="panel">
+    <h2>可交互体验</h2>
+    <p class="sub">草稿可编辑。点击 ✦ 体验：<code>idle</code> → 按压涟漪 → 增强中（彗星环，再点可取消）→ <b>强化后的文稿流式写入输入框</b>（逐字浮现、尾部跟随光标，写完才切成功勾选）→ 恢复原文（撤回箭头）→ 点击恢复并出现浮层提示。按钮全程仅图标、无文案，状态靠图标/动效/颜色与 <code>aria-label</code>、<code>title</code> 传达；等待或流式写入期间手动编辑草稿会触发内容漂移保护。</p>
+    <div class="composer">
+      <div class="draft" id="pe-draft" contenteditable="true" spellcheck="false" data-placeholder="发消息或创建任务，/ 调用指令，@ 文件或对话" role="textbox" aria-multiline="true" aria-label="草稿">帮我写一个快速排序</div>
+      <div class="toolbar">
+        <div class="toolbar-left">
+          <button type="button" class="icon-ghost" aria-label="添加文件或调用指令" tabindex="-1">
+            <svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><path d="M8 3v10M3 8h10"/></svg>
+          </button>
+          <span style="font-size:12px">仅可查看</span>
+        </div>
+        <div class="toolbar-right">
+          <span class="dsh-pe-root" id="pe-root">
+            <button type="button" class="dsh-pe-btn" id="pe-btn" data-state="idle" aria-label="增强提示词" aria-busy="false" title="增强提示词：把草稿改写为更清晰具体的提示词"></button>
+            <span class="dsh-pe-sr" id="pe-sr" role="status" aria-live="polite"></span>
+          </span>
+          <span class="model" aria-hidden="true">DeepSeek-V4.1-Flash
+            <svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="m4 6 4 4 4-4"/></svg>
+          </span>
+          <button type="button" class="send" aria-label="发送消息" tabindex="-1">
+            <svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M8 12.5V3.5M4.5 7 8 3.5 11.5 7"/></svg>
+          </button>
+        </div>
+      </div>
+    </div>
+    <div class="hint-row">
+      <span>提示：按钮为真实 <code>&lt;button&gt;</code>，Tab 聚焦后按 Enter / 空格同样会触发涟漪与流程。</span>
+      <span id="state-readout">当前状态：idle</span>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2>全部状态一览（静态复刻）</h2>
+    <p class="sub">与上方交互按钮使用同一套 <code>dsh-pe-*</code> 样式；按压/脉冲动画停在代表性帧。</p>
+    <div class="gallery" id="gallery"></div>
+  </section>
+
+  <section class="panel">
+    <h2>改动前对照（1.0.8）</h2>
+    <p class="sub">旧按钮：26×26 透明图标，按下无反馈，增强中仅 <code>opacity: .55</code>，成功/失败只有一行 11px 小字。</p>
+    <div class="old-row">
+      <button type="button" class="old-btn" id="old-btn" aria-label="改动前的增强提示词按钮（点击模拟旧行为）">
+        <svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.9 1.6 12 4.6l3 1.1-3 1.1-1.1 3-1.1-3-3-1.1 3-1.1z"></path></svg>
+      </button>
+      <span class="old-caption" id="old-caption">点击模拟：增强中仅变淡，没有加载动画、文案和成功反馈</span>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2>实现要点（已落地于 client.js / index.js）</h2>
+    <div class="notes">
+      <div>
+        <h3>状态与节奏</h3>
+        <ul>
+          <li>悬停 / 按压：底色过渡 160ms，按压 <code>scale(.86)</code>，涟漪 420ms + 4 颗星点 460ms</li>
+          <li>悬停（idle）：圆形底色 + 星芒呼吸 1.4s + 环绕发光粒子 2.4s 匀速 + 3 颗星尘 1.8s 交错闪烁 + 流光 1.25s；未悬停时全部暂停，悬停淡入 180ms</li>
+          <li>增强中：彗星环 0.9s 匀速（三段尾迹 + 发光光点）、星芒呼吸 1.2s、星尘粒子 1.8s 交错闪烁、流光 1.25s；仅图标，点击取消</li>
+          <li>无胶囊边界：不再显示边框与状态底色，只有 hover / 按压有圆形底色反馈；图标形态与动效承担状态表达</li>
+          <li>宽度稳定：所有状态均为 26×26 图标按钮（无文案），不存在宽度变化</li>
+          <li>流式写入：本演示页用 1.7s 模拟首字延迟，再用 requestAnimationFrame 按帧写入（约 15ms/字、650–2000ms，轻微缓出），尾部有呼吸光标并自动滚动到末尾；真实插件的节奏由模型输出决定，客户端每帧追赶剩余量的 20%，把网络分块的跳跃摊平</li>
+          <li>流式期间：按钮保持「增强中」可点击取消；中途取消保留已写入的部分，并仍可点撤回箭头还原原文；手动编辑则立即停止写入并保留当前内容</li>
+          <li>成功：勾选 420ms 回弹 + 脉冲 700ms；保持 1.5s 且不响应点击（防误触），之后切为撤回箭头（恢复原文）</li>
+          <li>提示：浮层 chip 180ms 淡入，2.4s 自动消失（错误 4.2s、长错误自动换行）；相同提示可重播；左边缘固定（left: 0），随文案向右展开</li>
+        </ul>
+      </div>
+      <div>
+        <h3>主题与可访问性</h3>
+        <ul>
+          <li>颜色走宿主 <code>--dsw-alias-*</code> token（缺失时回退内置色），亮 / 暗主题自适应</li>
+          <li>强调色：亮色 <code>#b8862b</code>，暗色 <code>#e8c56a</code>（跟随 <code>body[data-ds-dark-theme]</code>）</li>
+          <li>真实 <code>&lt;button&gt;</code> + <code>aria-label</code> 随状态更新 + <code>aria-busy</code> + 常驻 <code>role=status</code> 播报</li>
+          <li><code>:focus-visible</code> 用宿主品牌色描边；<code>prefers-reduced-motion: reduce</code> 下关闭全部动画与位移，流式写入也改为一次性落全量文本</li>
+        </ul>
+      </div>
+      <div>
+        <h3>保持不变</h3>
+        <ul>
+          <li>取消、恢复原文、内容漂移保护、剪贴板兜底逻辑不变</li>
+          <li>DSH 0.3.x DOM 读写回退、0.4.x <code>useInput</code> / <code>inputActions</code> 路径不变</li>
+          <li>提示词（UR / WR）、<code>finalize</code> 定稿规则与既有路由行为不变（<code>stream: true</code> 才走 SSE，其余仍返回一次性 JSON）</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  var SPARK_SVG = '<svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linejoin="round" aria-hidden="true"><path d="M8 1.5C8.6 5.4 10.6 7.4 14.5 8 10.6 8.6 8.6 10.6 8 14.5 7.4 10.6 5.4 8.6 1.5 8 5.4 7.4 7.4 5.4 8 1.5Z"></path></svg>';
+  var ICONS = {
+    spark: SPARK_SVG,
+    revert: '<svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.9 2.7 2.5 6l3.4 3.3"></path><path d="M2.5 6h7.4a3.6 3.6 0 0 1 0 7.2H7.5"></path></svg>',
+    check: '<svg viewBox="0 0 16 16" width="16" height="16" class="dsh-pe-pop" aria-hidden="true"><circle cx="8" cy="8" r="7" fill="var(--dsw-alias-state-success-primary, #22c55e)"></circle><path d="M4.9 8.2 7.1 10.4 11.2 5.9" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"></path></svg>'
+  };
+
+  // busy：暗轨 + 彗星环（三段尾迹由淡到亮）+ 发光光点粒子 + 星芒呼吸 + 4 颗星尘粒子 + 流光扫过
+  var DUST_STAR = 'M0 -1.6L.45 -.45 1.6 0 .45 .45 0 1.6 -.45 .45 -1.6 0 -.45 -.45Z';
+  var BUSY_HTML = '<span class="dsh-pe-glyph dsh-pe-glyph--busy">' +
+    '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" aria-hidden="true" class="dsh-pe-busy">' +
+      '<circle cx="12" cy="12" r="7.6" stroke="currentColor" stroke-opacity=".16" stroke-width="1.2"></circle>' +
+      '<g class="dsh-pe-orbit">' +
+        '<path d="M6.63 17.37A7.6 7.6 0 0 1 4.52 10.68" stroke="var(--pe-accent)" stroke-opacity=".22" stroke-width="1.2" stroke-linecap="round"></path>' +
+        '<path d="M4.52 10.68A7.6 7.6 0 0 1 8.79 5.11" stroke="var(--pe-accent)" stroke-opacity=".5" stroke-width="1.35" stroke-linecap="round"></path>' +
+        '<path d="M8.79 5.11A7.6 7.6 0 0 1 15.8 5.42" stroke="var(--pe-accent)" stroke-width="1.55" stroke-linecap="round"></path>' +
+        '<circle class="dsh-pe-comet" cx="15.8" cy="5.42" r="1.55" fill="var(--pe-accent)"></circle>' +
+        '<circle cx="15.8" cy="5.42" r=".62" fill="#fff" fill-opacity=".9"></circle>' +
+      '</g>' +
+      '<g transform="translate(19.21 4.79)"><path class="dsh-pe-dust" style="animation-delay:-.2s" d="' + DUST_STAR + '"></path></g>' +
+      '<g transform="translate(14.64 21.85)"><path class="dsh-pe-dust" style="animation-delay:-.65s" d="' + DUST_STAR + '"></path></g>' +
+      '<g transform="translate(2.15 14.64)"><path class="dsh-pe-dust" style="animation-delay:-1.1s" d="' + DUST_STAR + '"></path></g>' +
+      '<g transform="translate(9.36 2.15)"><path class="dsh-pe-dust" style="animation-delay:-1.55s" d="' + DUST_STAR + '"></path></g>' +
+      '<path class="dsh-pe-core" d="M12 7.97C12.37 10.39 13.61 11.63 16.03 12 13.61 12.37 12.37 13.61 12 16.03 11.63 13.61 10.39 12.37 7.97 12 10.39 11.63 11.63 10.39 12 7.97Z" stroke="var(--pe-accent)" stroke-width="1.25" stroke-linejoin="round"></path>' +
+    '</svg>' +
+    '<span class="dsh-pe-sheen" aria-hidden="true"></span>' +
+  '</span>';
+
+  var SPARKS = [[14, -11, 0], [-14, -8, 30], [11, 12, 20], [-10, 11, 45]];
+
+  function fxMarkup(pressedKey) {
+    var html = '<span class="dsh-pe-fx" data-fx="press" aria-hidden="true"><span class="dsh-pe-ripple"></span>';
+    for (var i = 0; i < SPARKS.length; i++) {
+      var s = SPARKS[i];
+      html += '<i class="dsh-pe-spark" style="--pe-dx:' + s[0] + 'px;--pe-dy:' + s[1] + 'px;animation-delay:' + s[2] + 'ms"></i>';
+    }
+    return html + '</span>';
+  }
+
+  var GLYPH = { spark: ICONS.spark, revert: ICONS.revert, check: ICONS.check };
+
+  // idle 悬停时叠加的光晕层：环绕发光粒子 + 3 颗星尘 + 流光；星芒本体由 .dsh-pe-idle-core 呼吸
+  var HOVER_AURA = '<span class="dsh-pe-aura" aria-hidden="true">' +
+    '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" aria-hidden="true">' +
+      '<g class="dsh-pe-hover-orbit"><circle class="dsh-pe-hover-particle" cx="12" cy="2.6" r="1.25"></circle></g>' +
+      '<g transform="translate(20.4 7.4)"><path class="dsh-pe-hover-dust" style="animation-delay:-.1s" d="' + DUST_STAR + '"></path></g>' +
+      '<g transform="translate(3.4 16.2)"><path class="dsh-pe-hover-dust" style="animation-delay:-.7s" d="' + DUST_STAR + '"></path></g>' +
+      '<g transform="translate(16.9 19.4)"><path class="dsh-pe-hover-dust" style="animation-delay:-1.25s" d="' + DUST_STAR + '"></path></g>' +
+    '</svg>' +
+    '<span class="dsh-pe-sheen" aria-hidden="true"></span>' +
+  '</span>';
+
+  function glyphHtml(st) {
+    if (st === 'busy') return BUSY_HTML;
+    if (st === 'idle') return '<span class="dsh-pe-glyph"><span class="dsh-pe-idle-core">' + GLYPH.spark + '</span></span>' + HOVER_AURA;
+    var inner = st === 'success' ? GLYPH.check : GLYPH.revert;
+    return '<span class="dsh-pe-glyph">' + inner + '</span>';
+  }
+
+
+  // ===== 可交互按钮 =====
+  var root = document.getElementById('pe-root');
+  var btn = document.getElementById('pe-btn');
+  var sr = document.getElementById('pe-sr');
+  var draftEl = document.getElementById('pe-draft');
+  var readout = document.getElementById('state-readout');
+  var failToggle = document.getElementById('toggle-fail');
+
+  var state = { busy: false, streaming: false, backup: null, result: null, justEnhanced: false, pressed: 0, notice: null, drift: false, noticeSeq: 0, streamBefore: '', streamOut: '', streamStart: 0, streamDur: 0, streamCount: -1 };
+  var lastPressedKey = -1;
+  var lastShowSuccess = false;
+  var lastNoticeId = -1;
+  var lastState = '';
+  var enhanceTimer = null;
+  var successTimer = null;
+  var noticeTimer = null;
+  var streamRaf = null;
+  var CARET_CLASS = 'dsh-pe-caret';
+
+  function draftText() { return draftEl.innerText.replace(/\u00a0/g, ' '); }
+
+  function compute() {
+    var canRevert = state.backup !== null && state.result !== null && draftText() === state.result;
+    var showSuccess = state.justEnhanced && canRevert;
+    var st = state.busy ? 'busy' : showSuccess ? 'success' : canRevert ? 'revert' : 'idle';
+    return { state: st, canRevert: canRevert, showSuccess: showSuccess };
+  }
+
+  function notify(text, tone) {
+    state.noticeSeq += 1;
+    state.notice = { text: text, tone: tone || 'info', id: state.noticeSeq };
+    clearTimeout(noticeTimer);
+    noticeTimer = setTimeout(function () { state.notice = null; render(); }, tone === 'error' ? 4200 : 2400);
+  }
+
+  function render() {
+    var c = compute();
+    var st = c.state;
+    btn.dataset.state = st;
+    btn.setAttribute('aria-busy', state.busy ? 'true' : 'false');
+    btn.setAttribute('aria-label', st === 'success' ? '已增强' : st === 'busy' ? '增强中…（点此取消）' : st === 'revert' ? '恢复原文' : '增强提示词');
+    btn.title = state.notice ? state.notice.text : st === 'busy' ? '增强中…（点此取消）' : (st === 'success' || st === 'revert') ? '已增强（可恢复原文）' : '增强提示词：把草稿改写为更清晰具体的提示词';
+    var html = glyphHtml(st);
+    // 仅在状态切换时重建按钮内容，避免 pointerdown 时替换掉点击目标导致 click 不触发
+    if (st !== lastState) { lastState = st; btn.innerHTML = html; }
+    // 按压涟漪（仅 pressed 变化时重放，避免输入时重复触发）
+    if (state.pressed !== lastPressedKey) {
+      lastPressedKey = state.pressed;
+      var oldFx = root.querySelectorAll(':scope > .dsh-pe-fx[data-fx="press"]');
+      for (var i = 0; i < oldFx.length; i++) oldFx[i].remove();
+      if (state.pressed > 0) root.insertAdjacentHTML('beforeend', fxMarkup(state.pressed));
+    }
+    // 成功脉冲：仅在进入 success 时挂载
+    if (c.showSuccess !== lastShowSuccess) {
+      lastShowSuccess = c.showSuccess;
+      var oldPulse = root.querySelector(':scope > .dsh-pe-fx[data-fx="success"]');
+      if (oldPulse) oldPulse.remove();
+      if (c.showSuccess) root.insertAdjacentHTML('beforeend', '<span class="dsh-pe-fx" data-fx="success" aria-hidden="true"><span class="dsh-pe-pulse"></span></span>');
+    }
+    // 读屏播报
+    sr.textContent = state.notice ? state.notice.text : state.busy ? '增强中…（点此取消）' : c.showSuccess ? '已增强（可恢复原文）' : c.canRevert ? '恢复原文' : '';
+    // 浮层提示（id 变化才重建，重播动画）
+    var n = root.querySelector(':scope > .dsh-pe-notice');
+    var nid = state.notice ? state.notice.id : -1;
+    if (nid !== lastNoticeId) {
+      lastNoticeId = nid;
+      if (n) n.remove();
+      if (state.notice) {
+        var chip = document.createElement('span');
+        chip.className = 'dsh-pe-notice';
+        chip.dataset.tone = state.notice.tone;
+        chip.setAttribute('aria-hidden', 'true');
+        chip.textContent = state.notice.text;
+        root.appendChild(chip);
+      }
+    } else if (state.notice && n) {
+      n.textContent = state.notice.text;
+      n.dataset.tone = state.notice.tone;
+    }
+    readout.textContent = '当前状态：' + st + (state.streaming ? ' · 流式写入中 ' + Math.round((state.streamCount / Math.max(1, state.streamOut.length)) * 100) + '%' : '') + (state.notice ? ' · 提示：' + state.notice.text : '');
+  }
+
+  function makeCaret() {
+    var c = document.createElement('span');
+    c.className = CARET_CLASS;
+    c.setAttribute('aria-hidden', 'true');
+    return c;
+  }
+
+  function removeCaret() {
+    var c = draftEl.querySelector('.' + CARET_CLASS);
+    if (c) c.remove();
+  }
+
+  // 流式写入：requestAnimationFrame 逐帧把结果写进输入框，缓出节奏让收尾更柔和
+  function beginStream(before, out) {
+    var len = out.length;
+    state.streaming = true;
+    state.streamBefore = before;
+    state.streamOut = out;
+    state.streamCount = -1;
+    state.streamDur = Math.max(650, Math.min(2000, len * 15));
+    // 减少动态效果：不做逐字动画，直接写入完整结果
+    var reduce = document.documentElement.classList.contains('reduce-motion') || (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    if (reduce) {
+      state.streaming = false;
+      state.busy = false;
+      draftEl.textContent = out;
+      state.backup = before; state.result = out; state.justEnhanced = true;
+      render();
+      clearTimeout(successTimer);
+      successTimer = setTimeout(function () { state.justEnhanced = false; render(); }, 1500);
+      return;
+    }
+    state.streamStart = performance.now();
+    draftEl.textContent = '';
+    draftEl.appendChild(makeCaret());
+    render();
+    var step = function (now) {
+      if (!state.streaming) return;
+      var t = Math.min(1, (now - state.streamStart) / state.streamDur);
+      var eased = 1 - Math.pow(1 - t, 1.35); // 轻微缓出：起笔利落、收笔柔和
+      var n = Math.round(len * eased);
+      if (n !== state.streamCount) {
+        state.streamCount = n;
+        var caret = draftEl.querySelector('.' + CARET_CLASS);
+        draftEl.textContent = out.slice(0, n);
+        if (caret) draftEl.appendChild(caret);
+        draftEl.scrollTop = draftEl.scrollHeight;
+        render();
+      }
+      if (t < 1) { streamRaf = requestAnimationFrame(step); return; }
+      // 收尾：去掉光标，写入完整结果，进入成功态
+      streamRaf = null;
+      removeCaret();
+      draftEl.textContent = out;
+      state.streaming = false;
+      state.busy = false;
+      state.backup = before; state.result = out; state.justEnhanced = true;
+      render();
+      clearTimeout(successTimer);
+      successTimer = setTimeout(function () { state.justEnhanced = false; render(); }, 1500);
+    };
+    streamRaf = requestAnimationFrame(step);
+  }
+
+  function cancelEnhance() {
+    clearTimeout(enhanceTimer);
+    if (streamRaf) { cancelAnimationFrame(streamRaf); streamRaf = null; }
+    if (state.streaming) {
+      // 流式中途取消：保留已写入的部分，并允许一键撤回原文
+      state.streaming = false;
+      var partial = draftText();
+      removeCaret();
+      draftEl.textContent = partial;
+      state.busy = false;
+      state.backup = partial.trim() ? state.streamBefore : null;
+      state.result = partial.trim() ? partial : null;
+      state.justEnhanced = false;
+      notify('已取消', 'info');
+      render();
+      return;
+    }
+    state.busy = false;
+    notify('已取消', 'info');
+    render();
+  }
+
+  function fakeEnhanced(text) {
+    var clean = text.replace(/\s+/g, ' ').trim();
+    var short = clean.length > 24 ? clean.slice(0, 24) + '…' : clean;
+    return '请针对「' + short + '」补充任务背景、目标、约束条件与期望的输出格式；分点列出关键步骤与验收标准，并说明需要避免的常见误区与边界情况。';
+  }
+
+  function onClick(event) {
+    if (event && event.detail === 0) { state.pressed += 1; render(); }
+    var c = compute();
+    if (state.busy) { cancelEnhance(); return; }
+    if (c.showSuccess) return;
+    if (c.canRevert) {
+      draftEl.innerText = state.backup;
+      state.backup = null; state.result = null; state.justEnhanced = false;
+      notify('已恢复原文', 'success');
+      render();
+      return;
+    }
+    var before = draftText();
+    if (!before || before.trim() === '') { notify('请先输入一点内容', 'info'); render(); return; }
+    state.busy = true; state.drift = false; state.notice = null;
+    clearTimeout(noticeTimer);
+    render();
+    enhanceTimer = setTimeout(function () {
+      if (state.drift) { state.busy = false; notify('草稿已改动，未覆盖', 'info'); render(); return; }
+      if (failToggle.checked) { state.busy = false; notify('增强失败: 模拟上游超时（HTTP 504）', 'error'); render(); return; }
+      // 模拟首字延迟结束：开始把结果流式写入输入框（此时仍处于 busy，直到写完）
+      beginStream(before, fakeEnhanced(before));
+    }, 1700);
+  }
+
+  btn.addEventListener('click', onClick);
+  btn.addEventListener('pointerdown', function (e) { if (e.button === 0) { state.pressed += 1; render(); } });
+  draftEl.addEventListener('input', function () {
+    // 流式写入期间用户手动编辑：立即停止写入，保留当前内容并撤销可恢复状态
+    if (state.streaming) {
+      if (streamRaf) { cancelAnimationFrame(streamRaf); streamRaf = null; }
+      state.streaming = false;
+      state.busy = false;
+      state.backup = null; state.result = null; state.justEnhanced = false;
+      removeCaret();
+      notify('草稿已改动，已停止写入', 'info');
+      render();
+      return;
+    }
+    if (state.busy) state.drift = true;
+    render();
+  });
+
+  // ===== 静态状态一览 =====
+  var GALLERY = [
+    { title: 'idle', desc: '26px 幽灵圆钮，透明度 .78', state: 'idle', label: '' },
+    { title: 'hover', desc: '圆形底色 + 星芒呼吸 + 环绕发光粒子 + 星尘 + 流光', state: 'idle', label: '', hover: true },
+    { title: 'pressed', desc: '缩放 .86 + 涟漪环 + 4 颗星点', state: 'idle', label: '', pressed: true },
+    { title: 'busy', desc: '彗星环 + 发光粒子 + 星芒呼吸 + 星尘 + 流光', state: 'busy', label: '' },
+    { title: 'success', desc: '绿色勾选 + 脉冲环（仅图标）', state: 'success', label: '', success: true },
+    { title: 'revert', desc: '撤回箭头（undo），点击还原原文', state: 'revert', label: '' },
+    { title: '提示 · 已恢复原文', desc: '浮层 chip，带成功色条，2.4s 消失', state: 'idle', label: '', notice: { text: '已恢复原文', tone: 'success' } },
+    { title: '提示 · 增强失败', desc: '错误色条，长文案自动换行', state: 'idle', label: '', notice: { text: '增强失败: 模拟上游超时（HTTP 504）', tone: 'error' } }
+  ];
+
+  function galleryButtonHtml(item) {
+    var html = '<button type="button" class="dsh-pe-btn' + (item.hover ? ' force-hover' : '') + '" data-state="' + item.state + '" tabindex="-1" aria-hidden="true">';
+    html += glyphHtml(item.state) + '</button>';
+    if (item.pressed) html += '<span class="dsh-pe-fx is-frozen" aria-hidden="true"><span class="dsh-pe-ripple"></span>' + SPARKS.map(function (s) { return '<i class="dsh-pe-spark" style="--pe-dx:' + s[0] + 'px;--pe-dy:' + s[1] + 'px"></i>'; }).join('') + '</span>';
+    if (item.success) html += '<span class="dsh-pe-fx is-frozen" aria-hidden="true"><span class="dsh-pe-pulse"></span></span>';
+    return html;
+  }
+
+  var galleryEl = document.getElementById('gallery');
+  galleryEl.innerHTML = GALLERY.map(function (item) {
+    return '<div class="g-item"><div class="g-title">' + item.title + '</div><div class="g-desc">' + item.desc + '</div>' +
+      '<div class="g-row"><span class="dsh-pe-root">' + galleryButtonHtml(item) + '</span>' +
+      '<span class="model" aria-hidden="true">DeepSeek-V4.1-Flash <svg viewBox="0 0 16 16" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="m4 6 4 4 4-4"></path></svg></span></div>' +
+      (item.notice ? '<div class="g-notice-demo"><span class="dsh-pe-notice dsh-pe-notice--static" data-tone="' + item.notice.tone + '">' + item.notice.text + '</span></div>' : '') + '</div>';
+  }).join('');
+
+  // ===== 主题 / reduced-motion / 失败开关 =====
+  var lightBtn = document.getElementById('theme-light');
+  var darkBtn = document.getElementById('theme-dark');
+  function setTheme(dark) {
+    if (dark) document.body.setAttribute('data-ds-dark-theme', ''); else document.body.removeAttribute('data-ds-dark-theme');
+    darkBtn.setAttribute('aria-pressed', dark ? 'true' : 'false');
+    lightBtn.setAttribute('aria-pressed', dark ? 'false' : 'true');
+  }
+  lightBtn.addEventListener('click', function () { setTheme(false); });
+  darkBtn.addEventListener('click', function () { setTheme(true); });
+  document.getElementById('toggle-motion').addEventListener('change', function (e) {
+    document.documentElement.classList.toggle('reduce-motion', e.target.checked);
+  });
+
+  // ===== 改动前对照 =====
+  var oldBtn = document.getElementById('old-btn');
+  var oldCaption = document.getElementById('old-caption');
+  var oldBusy = false;
+  oldBtn.addEventListener('click', function () {
+    if (oldBusy) return;
+    oldBusy = true;
+    oldBtn.classList.add('busy');
+    oldCaption.textContent = '增强中：按钮只是变淡（opacity .55），没有动画、文案和成功反馈…';
+    setTimeout(function () {
+      oldBtn.classList.remove('busy');
+      oldBtn.innerHTML = ICONS.revert;
+      oldCaption.textContent = '增强完成：只换了图标，没有成功提示（旧版行为）';
+      oldBusy = false;
+    }, 1400);
+  });
+
+  render();
+})();
+</script>
+</body>
+</html>

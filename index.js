@@ -30,6 +30,22 @@ function finalize(raw) {
   out = out.replace(/^(?:enhanced\s+prompt|rewritten\s+prompt|增强后的?提示词|优化后的?提示词)\s*[:：]\s*/i, '')
   return out.trim()
 }
+// Incremental display text for streaming: same defensive cleanup as finalize(), but tolerant of
+// partial input (a wrap fence / quote / label is hidden as soon as it is recognised).
+function previewText(raw) {
+  let out = String(raw ?? '').replace(/^\s+/, '')
+  let wrapped = false
+  if (out.startsWith('```')) {
+    const nl = out.indexOf('\n')
+    if (nl === -1) { if (/^```[a-zA-Z0-9_-]*$/.test(out)) out = '' }
+    else { out = out.slice(nl + 1); wrapped = true }
+  }
+  // 外层围栏包裹时，闭合围栏（含只到达了一部分的 ```）也先从显示文本里去掉，避免末尾闪出反引号
+  if (wrapped) out = out.replace(/\n`{1,3}\s*$/, '')
+  out = out.replace(/^["'“”‘’]/, '')
+  out = out.replace(/^(?:enhanced\s+prompt|rewritten\s+prompt|增强后的?提示词|优化后的?提示词)\s*[:：]\s*/i, '')
+  return out
+}
 function sendJson(res, status, value) {
   const body = JSON.stringify(value)
   res.writeHead(status, {
@@ -38,6 +54,10 @@ function sendJson(res, status, value) {
     'content-length': Buffer.byteLength(body),
   })
   res.end(body)
+}
+function sseWrite(res, payload) {
+  if (res.writableEnded || res.destroyed) return
+  res.write('data: ' + JSON.stringify(payload) + '\n\n')
 }
 function readBody(req, max) {
   return new Promise((resolve, reject) => {
@@ -119,6 +139,46 @@ export function apply(ctx, config = {}) {
     return { success: true, text: out }
   }
 
+  // SSE streaming: pushes displayable text as the model emits it, then a final `done` event
+  // carrying the finalize() result. The browser writes each `text` event into the composer.
+  async function streamEnhance(text, res) {
+    const fail = (code, error) => sseWrite(res, { type: 'error', code, error })
+    if (typeof text !== 'string' || text.trim() === '') { fail('empty_input', 'Empty input'); return }
+    const llm = ctx.get('llm', false)
+    if (!llm || typeof llm.stream !== 'function') { fail('llm_error', 'LLM service unavailable'); return }
+    const route = resolveRoute(ctx, config)
+    if (!route) { fail('llm_error', 'No model route selected'); return }
+    let clientGone = false
+    res.on('close', () => { clientGone = true })
+    let raw = ''
+    let sent = ''
+    try {
+      const stream = llm.stream({
+        provider: route.provider, model: route.model, system: UR,
+        messages: [{ role: 'user', content: [{ type: 'text', text: renderUserPrompt(text) }] }],
+      })
+      for await (const chunk of stream) {
+        if (clientGone) break
+        if (!chunk || typeof chunk !== 'object') continue
+        if (chunk.type === 'finish' && chunk.reason?.kind === 'error') {
+          throw new Error(chunk.reason?.failure?.message || 'LLM completion failed')
+        }
+        if (chunk.type !== 'text-delta' || typeof chunk.text !== 'string') continue
+        raw += chunk.text
+        const display = previewText(raw)
+        if (display !== sent) { sent = display; sseWrite(res, { type: 'text', text: display }) }
+      }
+    } catch (error) {
+      if (!clientGone) fail('llm_error', error instanceof Error ? error.message : String(error))
+      return
+    }
+    if (clientGone) return
+    const out = finalize(raw)
+    if (!out) { fail('llm_error', 'Enhanced result is empty'); return }
+    if (out !== sent) sseWrite(res, { type: 'text', text: out })
+    sseWrite(res, { type: 'done', text: out })
+  }
+
   function handler() {
     return (req, res) => {
       void (async () => {
@@ -157,6 +217,18 @@ export function apply(ctx, config = {}) {
           sendJson(res, 400, { success: false, code: 'bad_request', error: String(error) }); return
         }
         const text = payload && typeof payload.text === 'string' ? payload.text : ''
+        if (payload && payload.stream === true) {
+          res.writeHead(200, {
+            'content-type': 'text/event-stream; charset=utf-8',
+            'cache-control': 'no-cache, no-store',
+            'connection': 'keep-alive',
+            'x-accel-buffering': 'no',
+          })
+          if (typeof res.flushHeaders === 'function') res.flushHeaders()
+          await streamEnhance(text, res)
+          if (!res.writableEnded) res.end()
+          return
+        }
         const envelope = await enhance(text)
         sendJson(res, 200, envelope)
       })().catch(error => {
