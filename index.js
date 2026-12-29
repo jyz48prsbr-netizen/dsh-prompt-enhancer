@@ -94,20 +94,18 @@ function readBody(req, max) {
   })
 }
 function resolveRoute(ctx, config) {
-  let provider
-  let model
   if (valueOf(config?.mode) === 'custom') {
     const configuredProvider = valueOf(config?.provider)
     const configuredModel = valueOf(config?.model)
-    if (typeof configuredProvider === 'string' && configuredProvider.trim()) provider = configuredProvider.trim()
-    if (typeof configuredModel === 'string' && configuredModel.trim()) model = configuredModel.trim()
+    const provider = typeof configuredProvider === 'string' ? configuredProvider.trim() : ''
+    const model = typeof configuredModel === 'string' ? configuredModel.trim() : ''
+    return provider && model ? { provider, model } : undefined
   }
   try {
     const sel = ctx.get('agentDefaultModel')?.currentSelection?.()
-    if (!provider) provider = sel?.provider
-    if (!model) model = sel?.model
+    return sel?.provider && sel?.model ? { provider: sel.provider, model: sel.model } : undefined
   } catch {}
-  return provider && model ? { provider, model } : undefined
+  return undefined
 }
 async function collectText(stream) {
   let text = '', failure
