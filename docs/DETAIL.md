@@ -22,7 +22,7 @@
 - **恢复原文**：仅在草稿仍是增强结果时可用；手动改动后自动失效
 - **写入兜底**：写入失败时把结果复制到剪贴板
 - **模型**：在「设置 → 插件 → 增强提示词按钮」中选择「沿用当前窗口模型」或「指定模型」。指定模型时填写 `provider` 与 `model`，增强请求即使用这对固定路由；未指定时跟随当前窗口的默认模型
-- **同源门禁**：`connection.admit()` 在声明了 `connection:authentication` 的子作用域内执行，避免 DSH 0.4 上出现 `cannot get property "connection:authentication" without inject`
+- **同源门禁**：`connection.admit()` 在声明了 `connection.authentication` 的子作用域内执行，避免 DSH 0.4 上出现 `cannot get property "connection:authentication" without inject`
 
 ## 交互反馈（1.0.9）
 

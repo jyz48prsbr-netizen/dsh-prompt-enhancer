@@ -6,7 +6,7 @@
 
 **修复**
 
-- 修复 DSH 0.4.0-rc.1 下的 `增强失败: request rejected (admission error: cannot get property "connection:authentication" without inject)`：同源门禁现在整体在注入 `connection` 与 `connection:authentication` 的子作用域中执行，不再把连接对象带回外层插件 context 调用 `admit()`。
+- 修复 DSH 0.4.0-rc.1 下的 `增强失败: request rejected (admission error: cannot get property "connection:authentication" without inject)`：同源门禁现在整体在注入 `connection` 与 `connection.authentication` 的子作用域中执行，不再把连接对象带回外层插件 context 调用 `admit()`；传给 `admit()` 的请求也改为 Host 使用的规范化事实对象。
 
 **新增**
 

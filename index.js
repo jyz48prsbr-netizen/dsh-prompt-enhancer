@@ -126,7 +126,7 @@ export function apply(ctx, config = {}) {
   // connection.authentication。门禁必须整体留在声明过该服务的子作用域中，
   // 不能把连接对象或 admit 函数带回外层插件 context 再调用。
   let gateCtx
-  const gateScope = ctx.inject(['connection', 'connection:authentication'], (scoped) => {
+  const gateScope = ctx.inject(['connection', 'connection.authentication'], (scoped) => {
     gateCtx = scoped
     return () => { if (gateCtx === scoped) gateCtx = undefined }
   })
