@@ -1,3 +1,7 @@
 - insert:
     - id: prompt-enhancer
       name: 'dsh-prompt-enhancer-workbuddy'
+      config:
+        mode: current
+        provider: ''
+        model: ''
