@@ -16,6 +16,20 @@ import z from '@deepseek-ai/schemastery'
 const valueOf = (field) => typeof field?.get === 'function' ? field.get() : field
 const editable = (schema) => schema.extra('volatile', true)
 
+// connection.admit() 不读原始的 IncomingMessage：它要 Host 交给门禁的规范化
+// 请求事实（绝对 URL、headers、socket），与 DSH 自身 webserver/authorize 一致。
+function admissionFacts(req) {
+  const host = req.headers?.host ?? 'localhost'
+  const scheme = req.socket?.encrypted === true ? 'https' : 'http'
+  let url
+  try {
+    url = new URL(req.url ?? '/', `${scheme}://${host}`).href
+  } catch {
+    url = `${scheme}://localhost/`
+  }
+  return { method: req.method ?? 'GET', headers: req.headers, socket: req.socket, url }
+}
+
 // 插件设置：默认沿用当前窗口模型；指定模型时须同时填写 provider 与 model。
 export const Config = z.object({
   mode: editable(z.union([z.const('current'), z.const('custom')]).default('current')),
@@ -122,7 +136,7 @@ export function apply(ctx, config = {}) {
     if (connection === undefined) return 503
     const admit = connection.admit
     if (typeof admit === 'function') {
-      const answer = admit.call(connection, req)
+      const answer = admit.call(connection, admissionFacts(req))
       if (answer && typeof answer.rejection === 'number') return answer.rejection
       return answer?.peer ? undefined : 403
     }
