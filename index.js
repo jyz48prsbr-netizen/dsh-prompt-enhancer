@@ -4,7 +4,9 @@
 // the two proven DSH implementations (dsh-prompt-enhance + dsh-prompt-forge),
 // which are themselves aligned with WorkBuddy's own UI behaviour.
 
-const ROUTE = '/api/prompt-enhancer'
+// v2 避开旧版本插件在热重载时遗留的同路径路由；旧进程重启前旧路由不再被新客户端调用。
+const ROUTE = '/api/prompt-enhancer/v2'
+const OPTIONS_ROUTE = ROUTE + '/options'
 
 export const name = 'prompt-enhancer'
 // No hard inject: read services lazily so activation never parks on a
@@ -30,11 +32,12 @@ function admissionFacts(req) {
   return { method: req.method ?? 'GET', headers: req.headers, socket: req.socket, url }
 }
 
-// 插件设置：默认沿用当前窗口模型；指定模型时须同时填写 provider 与 model。
+// 插件设置：默认沿用当前窗口模型；指定模型时须同时填写 provider 与 model，思考等级可选。
 export const Config = z.object({
   mode: z.union([z.const('current'), z.const('custom')]).default('current').description('增强模型来源：current 沿用当前窗口模型，custom 使用下方指定模型').volatile(),
   provider: z.string().default('').description('指定模型的 provider；仅 mode=custom 时生效').volatile(),
   model: z.string().default('').description('指定模型的 model id；仅 mode=custom 时生效').volatile(),
+  reasoningEffort: z.string().default('').description('指定模型的思考等级；空字符串表示使用模型默认值，仅 mode=custom 时生效').volatile(),
 })
 
 // ---- Verbatim from source: server.js Ur (systemPrompt) ----
@@ -93,13 +96,64 @@ function readBody(req, max) {
     req.on('error', reject)
   })
 }
+
+function textOf(value) {
+  return typeof value === 'string' ? value.trim() : ''
+}
+
+function optionError(message, code, status) {
+  const error = new Error(message)
+  error.code = code
+  error.status = status
+  return error
+}
+
+// 选项接口只转发展示所需的模型元数据，不透传适配器对象或凭据。
+function optionList(items, description = false) {
+  if (!Array.isArray(items)) return []
+  const seen = new Set()
+  const result = []
+  for (const item of items) {
+    const id = textOf(item?.id)
+    if (!id || seen.has(id)) continue
+    seen.add(id)
+    const entry = { id, name: textOf(item?.name) || id }
+    if (description && textOf(item?.description)) entry.description = textOf(item?.description)
+    result.push(entry)
+  }
+  return result
+}
+
+async function readOptions(llm, payload) {
+  const provider = textOf(payload?.provider)
+  const model = textOf(payload?.model)
+  if (!provider) {
+    if (typeof llm?.listProviders !== 'function') throw optionError('LLM model catalog unavailable', 'catalog_unavailable', 503)
+    const items = await llm.listProviders()
+    return { success: true, providers: optionList(items) }
+  }
+  if (!model) {
+    if (typeof llm?.listModels !== 'function') throw optionError('LLM model catalog unavailable', 'catalog_unavailable', 503)
+    const items = await llm.listModels(provider)
+    return { success: true, models: optionList(items) }
+  }
+  if (typeof llm?.resolveModelInfo !== 'function') throw optionError('LLM model catalog unavailable', 'catalog_unavailable', 503)
+  const info = await llm.resolveModelInfo(provider, model)
+  return {
+    success: true,
+    efforts: optionList(info?.reasoning?.efforts, true),
+    defaultEffort: textOf(info?.reasoning?.defaultEffort),
+  }
+}
+
 function resolveRoute(ctx, config) {
   if (valueOf(config?.mode) === 'custom') {
-    const configuredProvider = valueOf(config?.provider)
-    const configuredModel = valueOf(config?.model)
-    const provider = typeof configuredProvider === 'string' ? configuredProvider.trim() : ''
-    const model = typeof configuredModel === 'string' ? configuredModel.trim() : ''
-    return provider && model ? { provider, model } : undefined
+    const provider = textOf(valueOf(config?.provider))
+    const model = textOf(valueOf(config?.model))
+    const reasoningEffort = textOf(valueOf(config?.reasoningEffort))
+    if (!provider || !model) return undefined
+    // 空字符串表示不覆盖模型默认值；非空档位才显式传给适配器。
+    return reasoningEffort ? { provider, model, reasoningEffort } : { provider, model }
   }
   try {
     const sel = ctx.get('agentDefaultModel')?.currentSelection?.()
@@ -107,6 +161,17 @@ function resolveRoute(ctx, config) {
   } catch {}
   return undefined
 }
+
+function streamRequest(route, text) {
+  return {
+    provider: route.provider,
+    model: route.model,
+    ...(route.reasoningEffort ? { reasoningEffort: route.reasoningEffort } : {}),
+    system: UR,
+    messages: [{ role: 'user', content: [{ type: 'text', text: renderUserPrompt(text) }] }],
+  }
+}
+
 async function collectText(stream) {
   let text = '', failure
   for await (const chunk of stream) {
@@ -120,17 +185,16 @@ async function collectText(stream) {
 }
 
 export function apply(ctx, config = {}) {
-  // DSH 0.4 的 connection.admit() 会在「读取 connection 的 context」上解析
-  // connection.authentication。门禁必须整体留在声明过该服务的子作用域中，
-  // 不能把连接对象或 admit 函数带回外层插件 context 再调用。
-  let gateCtx
-  const gateScope = ctx.inject(['connection', 'connection.authentication'], (scoped) => {
-    gateCtx = scoped
-    return () => { if (gateCtx === scoped) gateCtx = undefined }
-  })
-  const checkAdmission = (req) => {
-    const context = gateCtx ?? ctx
-    const connection = context.get?.('connection')
+  // connection.admit() 会从调用它的 context 解析 connection:authentication。
+  // 因此门禁必须与读取 connection 的 context 相同，且显式声明认证服务；
+  // 不能在可变闭包里保存子作用域后再从外层 context 调用。
+  const checkAdmission = (context, req) => {
+    let connection
+    try {
+      connection = context.connection
+    } catch {
+      return 503
+    }
     if (connection === undefined) return 503
     const admit = connection.admit
     if (typeof admit === 'function') {
@@ -150,10 +214,7 @@ export function apply(ctx, config = {}) {
     if (!route) return { success: false, text: '', code: 'llm_error', error: 'No model route selected' }
     const chunks = []
     try {
-      const stream = llm.stream({
-        provider: route.provider, model: route.model, system: UR,
-        messages: [{ role: 'user', content: [{ type: 'text', text: renderUserPrompt(text) }] }],
-      })
+      const stream = llm.stream(streamRequest(route, text))
       for await (const chunk of stream) {
         if (chunk && chunk.type === 'text-delta' && typeof chunk.text === 'string') chunks.push(chunk.text)
       }
@@ -179,10 +240,7 @@ export function apply(ctx, config = {}) {
     let raw = ''
     let sent = ''
     try {
-      const stream = llm.stream({
-        provider: route.provider, model: route.model, system: UR,
-        messages: [{ role: 'user', content: [{ type: 'text', text: renderUserPrompt(text) }] }],
-      })
+      const stream = llm.stream(streamRequest(route, text))
       for await (const chunk of stream) {
         if (clientGone) break
         if (!chunk || typeof chunk !== 'object') continue
@@ -205,12 +263,13 @@ export function apply(ctx, config = {}) {
     sseWrite(res, { type: 'done', text: out })
   }
 
-  function handler() {
+  // 所有 POST 路由共用同源门禁与请求体解析，避免增强入口和选项入口出现权限差异。
+  function postRoute(scope, respond) {
     return (req, res) => {
       void (async () => {
-        // same-origin trust check, fail-closed
+        // 同源信任检查：失败时默认拒绝。
         try {
-          const rejection = checkAdmission(req)
+          const rejection = checkAdmission(scope, req)
           if (rejection !== undefined && rejection !== null) {
             const status = typeof rejection === 'number' ? rejection : 403
             sendJson(res, status, { success: false, code: 'forbidden', status, error: 'request rejected (' + status + ')' }); return
@@ -227,21 +286,7 @@ export function apply(ctx, config = {}) {
         } catch (error) {
           sendJson(res, 400, { success: false, code: 'bad_request', error: String(error) }); return
         }
-        const text = payload && typeof payload.text === 'string' ? payload.text : ''
-        if (payload && payload.stream === true) {
-          res.writeHead(200, {
-            'content-type': 'text/event-stream; charset=utf-8',
-            'cache-control': 'no-cache, no-store',
-            'connection': 'keep-alive',
-            'x-accel-buffering': 'no',
-          })
-          if (typeof res.flushHeaders === 'function') res.flushHeaders()
-          await streamEnhance(text, res)
-          if (!res.writableEnded) res.end()
-          return
-        }
-        const envelope = await enhance(text)
-        sendJson(res, 200, envelope)
+        await respond(payload, res)
       })().catch(error => {
         if (!res.headersSent) sendJson(res, 500, { success: false, code: 'unknown', error: String(error) })
         else res.destroy()
@@ -249,22 +294,56 @@ export function apply(ctx, config = {}) {
     }
   }
 
-  let registered = null
-  function tryMount() {
-    if (registered) return
-    const server = ctx.get('webServer', false)
-    if (!server || typeof server.register !== 'function') return
-    try {
-      registered = server.register({ kind: 'exact', path: ROUTE, handler: handler() })
-    } catch {}
+  function handler(scope) {
+    return postRoute(scope, async (payload, res) => {
+      const text = payload && typeof payload.text === 'string' ? payload.text : ''
+      if (payload && payload.stream === true) {
+        res.writeHead(200, {
+          'content-type': 'text/event-stream; charset=utf-8',
+          'cache-control': 'no-cache, no-store',
+          'connection': 'keep-alive',
+          'x-accel-buffering': 'no',
+        })
+        if (typeof res.flushHeaders === 'function') res.flushHeaders()
+        await streamEnhance(text, res)
+        if (!res.writableEnded) res.end()
+        return
+      }
+      const envelope = await enhance(text)
+      sendJson(res, 200, envelope)
+    })
   }
-  tryMount()
-  ctx.inject(['webServer'], c => {
-    if (!registered && c.webServer && typeof c.webServer.register === 'function') {
-      try { registered = c.webServer.register({ kind: 'exact', path: ROUTE, handler: handler() }) } catch {}
-    }
+
+  function optionsHandler(scope) {
+    return postRoute(scope, async (payload, res) => {
+      const llm = scope.get('llm', false)
+      if (!llm) {
+        sendJson(res, 503, { success: false, code: 'llm_unavailable', error: 'LLM service unavailable' })
+        return
+      }
+      try {
+        sendJson(res, 200, await readOptions(llm, payload))
+      } catch (error) {
+        const status = Number.isInteger(error?.status) ? error.status : 502
+        sendJson(res, status, {
+          success: false,
+          code: typeof error?.code === 'string' ? error.code : 'options_error',
+          error: error instanceof Error ? error.message : String(error),
+        })
+      }
+    })
+  }
+
+  // 路由、请求门禁与生命周期绑定在同一个已注入的上下文中，插件重载时
+  // 一并激活、一并卸载，避免出现路由仍可访问但认证作用域已失效的空窗。
+  ctx.inject(['connection', 'connection:authentication', 'webServer'], scope => {
+    scope.effect(
+      () => scope.webServer.register({ kind: 'exact', path: ROUTE, handler: handler(scope) }),
+      'prompt-enhancer: enhance route',
+    )
+    scope.effect(
+      () => scope.webServer.register({ kind: 'exact', path: OPTIONS_ROUTE, handler: optionsHandler(scope) }),
+      'prompt-enhancer: options route',
+    )
   })
-  ctx.effect(() => () => {
-    if (gateScope && typeof gateScope.dispose === 'function') void Promise.resolve(gateScope.dispose()).catch(() => {})
-  }, 'prompt-enhancer: connection trust')
 }

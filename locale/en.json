@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Prompt Enhancer Button",
-    "description": "Adds an Enhance Prompt button to the left of the model picker. Configure a dedicated model or follow the current window model, then rewrite the draft with one-click restore.",
+    "description": "Adds an Enhance Prompt button to the left of the model picker. Choose a dedicated model and thinking level from runtime options or follow the current window model, then rewrite the draft with one-click restore.",
     "detail": "docs/DETAIL.md"
   }
 }

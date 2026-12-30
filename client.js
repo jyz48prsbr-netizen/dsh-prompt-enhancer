@@ -17,7 +17,8 @@ window.__ModuleLoader__.load({
     const h = React.createElement
     const { useState, useCallback, useRef, useEffect } = React
 
-    const API = '/api/prompt-enhancer'
+    const API = '/api/prompt-enhancer/v2'
+    const OPTIONS_API = API + '/options'
     const SLOT = 'conversation.input.right'
     const SETTINGS_SLOT = 'plugins.bundle.config'
     const SETTINGS_KEY = 'dsh-prompt-enhancer-workbuddy'
@@ -42,21 +43,38 @@ window.__ModuleLoader__.load({
         failed: '增强失败',
         hint: '增强提示词：把草稿改写为更清晰具体的提示词',
         settingsTitle: '增强模型',
-        settingsDescription: '选择增强提示词时使用的模型。保存后下一次增强立即生效，无需重启。',
+        settingsDescription: '选择增强提示词使用的模型与思考等级。选项来自当前运行时，保存后立即生效。',
         modeLegend: '模型来源',
         modeCurrent: '沿用当前窗口模型',
-        modeCurrentHint: '每次增强都使用当前会话窗口里选中的模型。',
+        modeCurrentHint: '跟随当前窗口模型，自动同步。',
         modeCustom: '指定模型',
-        modeCustomHint: '始终使用下面填写的 Provider 与模型 ID。',
+        modeCustomHint: '固定使用一组 Provider、模型与思考等级。',
+        currentPanelTitle: '自动跟随当前窗口',
+        currentPanelDescription: '增强会复用当前窗口正在使用的模型。切换窗口模型后，下一次增强自动同步，无需回到这里修改。',
         providerLabel: 'Provider',
-        providerPlaceholder: '例如 work2api',
-        modelLabel: '模型 ID',
-        modelPlaceholder: '例如 cn:deepseek-v4.1-flash',
+        modelLabel: '模型',
+        reasoningLabel: '思考等级',
+        reasoningDefault: '模型默认',
+        reasoningHint: '思考等级影响生成深度与耗时；“模型默认”由模型自行决定。',
+        selectProvider: '请选择 Provider',
+        selectModel: '请选择模型',
+        loadingProviders: '正在读取 Provider…',
+        loadingModels: '正在读取模型…',
+        loadingEfforts: '正在读取思考等级…',
+        noProviders: '当前没有可用的 Provider',
+        noModels: '该 Provider 没有可用模型',
+        noEfforts: '该模型未提供思考等级',
+        optionsFailed: '选项读取失败',
+        retry: '重试',
+        currentOption: '当前配置值',
+        unlistedCurrent: '当前配置不在可用列表中，仍会保留原值',
+        invalidReasoning: '当前思考等级不受所选模型支持，请重新选择',
         save: '保存设置',
         saving: '保存中…',
         saved: '已保存，下一次增强即生效',
+        saveUnchanged: '当前没有未保存的更改',
         saveFailed: '保存失败，请重试',
-        invalidCustom: '指定模型时，请填写 Provider 和模型 ID',
+        invalidCustom: '请先选择 Provider 和模型',
         loadingSettings: '正在读取设置…',
         unavailableSettings: '当前窗口暂时无法编辑插件设置，请稍后重试或重启 DSH。',
         readOnlySettings: '当前设置为只读。',
@@ -79,21 +97,38 @@ window.__ModuleLoader__.load({
         failed: 'Enhance failed',
         hint: 'Enhance prompt: rewrite the draft into a clearer, more specific prompt',
         settingsTitle: 'Enhancement model',
-        settingsDescription: 'Choose which model rewrites your prompt. Saved changes apply to the next enhancement without a restart.',
+        settingsDescription: 'Choose the model and thinking level used to enhance your prompt. Options come from the current runtime; saved changes apply immediately.',
         modeLegend: 'Model source',
         modeCurrent: 'Follow the current window model',
-        modeCurrentHint: 'Each enhancement uses the model selected in the current session window.',
+        modeCurrentHint: "Follows this window's model.",
         modeCustom: 'Use a specific model',
-        modeCustomHint: 'Always use the provider and model ID below.',
+        modeCustomHint: 'Always use one fixed provider, model, and thinking level.',
+        currentPanelTitle: 'Automatically follows this window',
+        currentPanelDescription: 'Enhancements reuse the model selected in this window. When you switch models, the next enhancement follows automatically — no need to update this page.',
         providerLabel: 'Provider',
-        providerPlaceholder: 'e.g. work2api',
-        modelLabel: 'Model ID',
-        modelPlaceholder: 'e.g. cn:deepseek-v4.1-flash',
+        modelLabel: 'Model',
+        reasoningLabel: 'Thinking level',
+        reasoningDefault: 'Model default',
+        reasoningHint: 'Thinking level affects depth and latency. “Model default” lets the model decide.',
+        selectProvider: 'Select a provider',
+        selectModel: 'Select a model',
+        loadingProviders: 'Loading providers…',
+        loadingModels: 'Loading models…',
+        loadingEfforts: 'Loading thinking levels…',
+        noProviders: 'No providers are available',
+        noModels: 'This provider has no available models',
+        noEfforts: 'This model offers no thinking levels',
+        optionsFailed: 'Could not load options',
+        retry: 'Retry',
+        currentOption: 'current value',
+        unlistedCurrent: 'The current value is not in the available list; it will be kept',
+        invalidReasoning: 'The selected thinking level is not supported by this model. Choose another level.',
         save: 'Save settings',
         saving: 'Saving…',
         saved: 'Saved. Applies to your next enhancement.',
+        saveUnchanged: 'There are no unsaved changes',
         saveFailed: 'Save failed. Try again.',
-        invalidCustom: 'Enter both a provider and a model ID when using a specific model.',
+        invalidCustom: 'Select a provider and a model first.',
         loadingSettings: 'Loading settings…',
         unavailableSettings: 'Plugin settings are not editable in this window. Try again or restart DSH.',
         readOnlySettings: 'Settings are read-only.',
@@ -236,41 +271,62 @@ window.__ModuleLoader__.load({
 
     // 插件设置面板样式：沿用宿主主题 token，与 DSH 设置页保持一致的视觉语言。
     const SETTINGS_CSS = [
-      '.dsh-pe-settings { --pe-accent: var(--dsw-alias-brand-primary, #4d70ff); display: grid; gap: 14px; max-width: 760px; color: var(--dsw-alias-label-primary, inherit); font-size: 13px; line-height: 1.5; }',
-      '.dsh-pe-settings-head { display: grid; gap: 4px; }',
-      '.dsh-pe-settings-title { margin: 0; font-size: 14px; font-weight: 600; color: var(--dsw-alias-label-primary, inherit); }',
-      '.dsh-pe-settings-desc { margin: 0; color: var(--dsw-alias-label-secondary, rgba(127, 127, 127, .95)); }',
+      '.dsh-pe-settings { --pe-accent: var(--dsw-alias-brand-primary, #4d70ff); --pe-on-accent: var(--dsw-alias-label-primary-foreground, #fff); --pe-surface: var(--dsw-alias-card-fill, rgba(127, 127, 127, .08)); --pe-border: var(--dsw-alias-border-l2, rgba(127, 127, 127, .3)); --pe-muted: var(--dsw-alias-label-secondary, rgba(127, 127, 127, .95)); display: grid; gap: 16px; width: 100%; max-width: 760px; min-width: 0; color: var(--dsw-alias-label-primary, inherit); font-size: 13px; line-height: 1.5; }',
+      '.dsh-pe-settings *, .dsh-pe-settings *::before, .dsh-pe-settings *::after { box-sizing: border-box; }',
+      '.dsh-pe-settings-head { display: grid; gap: 5px; }',
+      '.dsh-pe-settings-title { margin: 0; font-size: 15px; line-height: 1.4; font-weight: 600; letter-spacing: -.01em; color: var(--dsw-alias-label-primary, inherit); }',
+      '.dsh-pe-settings-desc { max-width: 64ch; margin: 0; color: var(--pe-muted); font-size: 12.5px; line-height: 1.6; }',
+      '.dsh-pe-settings-note { margin: 0; color: var(--pe-muted); font-size: 12.5px; line-height: 1.6; }',
       '.dsh-pe-modes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; min-width: 0; margin: 0; padding: 0; border: 0; }',
-      '.dsh-pe-mode { position: relative; display: flex; align-items: flex-start; gap: 9px; min-width: 0; margin: 0; padding: 11px 12px; border: 1px solid var(--dsw-alias-border-l1, rgba(127, 127, 127, .25)); border-radius: 10px; background: var(--dsw-alias-bg-layer-1, transparent); cursor: pointer; transition: border-color .15s ease, background-color .15s ease; }',
-      '.dsh-pe-mode:hover { border-color: var(--dsw-alias-border-l2, rgba(127, 127, 127, .45)); }',
-      '.dsh-pe-mode:has(input:checked) { border-color: var(--pe-accent); background: color-mix(in srgb, var(--pe-accent) 8%, transparent); }',
+      '.dsh-pe-mode { position: relative; display: flex; align-items: flex-start; gap: 10px; min-width: 0; min-height: 74px; margin: 0; padding: 12px 13px; border: 1px solid var(--pe-border); border-radius: 12px; background: var(--pe-surface); cursor: pointer; transition: border-color .16s ease, background-color .16s ease, box-shadow .16s ease; }',
+      '.dsh-pe-mode:hover { border-color: var(--dsw-alias-border-l2, rgba(160, 160, 160, .55)); }',
+      '.dsh-pe-mode:has(input:checked) { border-color: var(--pe-accent); background: color-mix(in srgb, var(--pe-accent) 7%, var(--pe-surface)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--pe-accent) 38%, transparent); }',
       '.dsh-pe-mode:has(input:focus-visible) { outline: 2px solid var(--pe-accent); outline-offset: 2px; }',
-      '.dsh-pe-mode:has(input:disabled) { cursor: not-allowed; opacity: .62; }',
-      '.dsh-pe-mode input { flex: none; margin: 3px 0 0; accent-color: var(--pe-accent); }',
-      '.dsh-pe-mode-copy { display: grid; gap: 2px; min-width: 0; }',
-      '.dsh-pe-mode-title { font-weight: 600; color: var(--dsw-alias-label-primary, inherit); }',
-      '.dsh-pe-mode-hint { font-size: 12px; line-height: 1.45; color: var(--dsw-alias-label-secondary, rgba(127, 127, 127, .95)); }',
-      '.dsh-pe-fields { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 10px; transition: opacity .15s ease; }',
-      '.dsh-pe-fields[data-disabled="true"] { opacity: .6; }',
-      '.dsh-pe-field { display: grid; gap: 5px; min-width: 0; }',
-      '.dsh-pe-field label { font-weight: 500; color: var(--dsw-alias-label-primary, inherit); }',
-      '.dsh-pe-input { box-sizing: border-box; width: 100%; height: 34px; padding: 0 10px; border: 1px solid var(--dsw-alias-border-l1, rgba(127, 127, 127, .3)); border-radius: 8px; background: var(--dsw-alias-bg-base, transparent); color: var(--dsw-alias-label-primary, inherit); font: inherit; outline: none; transition: border-color .15s ease, box-shadow .15s ease; }',
-      '.dsh-pe-input::placeholder { color: var(--dsw-alias-label-secondary, rgba(127, 127, 127, .8)); opacity: .75; }',
-      '.dsh-pe-input:hover:not(:disabled) { border-color: var(--dsw-alias-border-l2, rgba(127, 127, 127, .5)); }',
-      '.dsh-pe-input:focus-visible { border-color: var(--pe-accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--pe-accent) 22%, transparent); }',
-      '.dsh-pe-input:disabled { cursor: not-allowed; }',
-      '.dsh-pe-settings-note { margin: 0; font-size: 12px; color: var(--dsw-alias-label-secondary, rgba(127, 127, 127, .95)); }',
-      '.dsh-pe-settings-error { color: var(--dsw-alias-state-error-primary, #ec1313); }',
-      '.dsh-pe-settings-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }',
-      '.dsh-pe-save { height: 32px; padding: 0 16px; border: 0; border-radius: 8px; background: var(--pe-accent); color: #fff; font: inherit; font-weight: 600; cursor: pointer; transition: filter .15s ease, opacity .15s ease; }',
-      '.dsh-pe-save:hover:not(:disabled) { filter: brightness(1.08); }',
-      '.dsh-pe-save:focus-visible { outline: 2px solid var(--pe-accent); outline-offset: 2px; }',
-      '.dsh-pe-save:disabled { cursor: not-allowed; opacity: .45; }',
-      '.dsh-pe-status { font-size: 12px; color: var(--dsw-alias-label-secondary, rgba(127, 127, 127, .95)); }',
+      '.dsh-pe-mode:has(input:disabled) { cursor: not-allowed; opacity: .58; }',
+      '.dsh-pe-mode input { flex: none; width: 16px; height: 16px; margin: 1px 0 0; accent-color: var(--pe-accent); cursor: inherit; }',
+      '.dsh-pe-mode-copy { display: grid; gap: 3px; min-width: 0; }',
+      '.dsh-pe-mode-title { font-size: 13px; font-weight: 600; line-height: 1.45; color: var(--dsw-alias-label-primary, inherit); }',
+      '.dsh-pe-mode-hint { font-size: 12px; line-height: 1.5; color: var(--pe-muted); }',
+      '.dsh-pe-current { display: flex; align-items: flex-start; gap: 12px; padding: 14px 16px; border: 1px solid var(--pe-border); border-radius: 12px; background: var(--pe-surface); }',
+      '.dsh-pe-current-icon { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 8px; background: color-mix(in srgb, var(--pe-accent) 10%, transparent); color: var(--dsw-alias-label-primary, inherit); }',
+      '.dsh-pe-current-copy { display: grid; gap: 3px; min-width: 0; }',
+      '.dsh-pe-current-title { margin: 0; font-weight: 600; line-height: 1.5; color: var(--dsw-alias-label-primary, inherit); }',
+      '.dsh-pe-current-desc { margin: 0; color: var(--pe-muted); font-size: 12px; line-height: 1.6; }',
+      '.dsh-pe-panel { display: grid; gap: 14px; min-width: 0; padding: 16px; border: 1px solid var(--pe-border); border-radius: 12px; background: var(--pe-surface); }',
+      '.dsh-pe-fields { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 10px 14px; min-width: 0; }',
+      '.dsh-pe-field { display: grid; align-content: start; gap: 6px; min-width: 0; }',
+      '.dsh-pe-field label { font-size: 12px; line-height: 1.4; font-weight: 600; color: var(--dsw-alias-label-primary, inherit); }',
+      '.dsh-pe-input { width: 100%; height: 38px; margin: 0; padding: 0 11px; border: 1px solid var(--pe-border); border-radius: 9px; background: var(--dsw-alias-bg-base, #1b1b1b); color: var(--dsw-alias-label-primary, inherit); font: inherit; font-size: 13px; line-height: 1.4; outline: none; transition: border-color .16s ease, box-shadow .16s ease, opacity .16s ease; }',
+      '.dsh-pe-input::placeholder { color: var(--pe-muted); opacity: .8; }',
+      '.dsh-pe-input:hover:not(:disabled) { border-color: var(--dsw-alias-border-l2, rgba(160, 160, 160, .55)); }',
+      '.dsh-pe-input:focus-visible { border-color: var(--pe-accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--pe-accent) 20%, transparent); }',
+      '.dsh-pe-input:disabled { cursor: not-allowed; opacity: .62; }',
+      '.dsh-pe-select { cursor: pointer; }',
+      '.dsh-pe-select:disabled { cursor: not-allowed; }',
+      '.dsh-pe-field--reasoning { grid-column: 1 / -1; max-width: 340px; }',
+      '.dsh-pe-field-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 7px; min-height: 18px; font-size: 12px; line-height: 1.5; color: var(--pe-muted); }',
+      '.dsh-pe-field-note { margin: 0; }',
+      '.dsh-pe-field-note[data-tone="error"] { color: var(--dsw-alias-state-error-primary, #ec1313); }',
+      '.dsh-pe-retry { min-height: 24px; margin: -3px -4px; padding: 3px 4px; border: 0; border-radius: 4px; background: transparent; color: var(--pe-accent); font: inherit; font-size: 12px; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }',
+      '.dsh-pe-retry:hover:not(:disabled) { background: color-mix(in srgb, var(--pe-accent) 8%, transparent); }',
+      '.dsh-pe-retry:focus-visible { outline: 2px solid var(--pe-accent); outline-offset: 2px; }',
+      '.dsh-pe-retry:disabled { cursor: not-allowed; opacity: .5; }',
+      '.dsh-pe-helper { margin: 0; color: var(--pe-muted); font-size: 12px; line-height: 1.55; }',
+      '.dsh-pe-settings-error { margin: 0; color: var(--dsw-alias-state-error-primary, #ec1313); font-size: 12px; line-height: 1.5; }',
+      '.dsh-pe-settings-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; padding-top: 14px; border-top: 1px solid var(--dsw-alias-border-l1, rgba(127, 127, 127, .18)); }',
+      '.dsh-pe-status { display: inline-flex; align-items: center; gap: 6px; min-height: 20px; margin: 0; color: var(--pe-muted); font-size: 12px; line-height: 1.5; }',
+      '.dsh-pe-status::before { content: ""; flex: none; width: 6px; height: 6px; border-radius: 50%; background: currentColor; opacity: .8; }',
       '.dsh-pe-status[data-tone="success"] { color: var(--dsw-alias-state-success-primary, #22c55e); }',
       '.dsh-pe-status[data-tone="error"] { color: var(--dsw-alias-state-error-primary, #ec1313); }',
-      '@media (max-width: 640px) { .dsh-pe-modes, .dsh-pe-fields { grid-template-columns: 1fr; } }',
-      '@media (prefers-reduced-motion: reduce) { .dsh-pe-mode, .dsh-pe-input, .dsh-pe-fields, .dsh-pe-save { transition: none; } }',
+      '.dsh-pe-settings .dsh-pe-save { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-width: 112px; height: 36px; margin: 0 0 0 auto; padding: 0 18px; border: 1px solid transparent; border-radius: 9px; background: var(--dsw-alias-button-primary-fill, var(--pe-accent)); color: var(--pe-on-accent); font: inherit; font-size: 13px; font-weight: 600; line-height: 1; white-space: nowrap; cursor: pointer; transition: background-color .16s ease, transform .12s ease, opacity .16s ease; }',
+      '.dsh-pe-settings .dsh-pe-save:hover:not(:disabled) { background: var(--dsw-alias-button-primary-hover, var(--pe-accent)); }',
+      '.dsh-pe-settings .dsh-pe-save:active:not(:disabled) { transform: translateY(1px); }',
+      '.dsh-pe-settings .dsh-pe-save:focus-visible { outline: 2px solid var(--pe-accent); outline-offset: 3px; }',
+      '.dsh-pe-settings .dsh-pe-save:disabled { background: var(--dsw-alias-button-primary-fill, var(--pe-accent)); color: var(--pe-on-accent); cursor: progress; opacity: .82; }',
+      '.dsh-pe-spinner { width: 13px; height: 13px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: dsh-pe-settings-spin .7s linear infinite; }',
+      '@keyframes dsh-pe-settings-spin { to { transform: rotate(360deg); } }',
+      '@media (max-width: 640px) { .dsh-pe-modes, .dsh-pe-fields { grid-template-columns: 1fr; } .dsh-pe-field--reasoning { max-width: none; } .dsh-pe-settings-foot { align-items: stretch; } .dsh-pe-settings .dsh-pe-save { width: 100%; } }',
+      '@media (prefers-reduced-motion: reduce) { .dsh-pe-mode, .dsh-pe-input, .dsh-pe-save { transition: none; } .dsh-pe-spinner { animation-duration: 1.8s; } }',
     ].join('\n')
 
     const DUST_STAR = 'M0 -1.6L.45 -.45 1.6 0 .45 .45 0 1.6 -.45 .45 -1.6 0 -.45 -.45Z'
@@ -534,44 +590,223 @@ window.__ModuleLoader__.load({
       return snapshot
     }
 
-    // 插件配置面板：沿用当前窗口模型，或使用固定 provider/model 路由。
+    // 设置页的选项接口只返回展示元数据；失败时保留当前配置，不能把空列表当成用户选择。
+    async function fetchOptions(payload, signal) {
+      const response = await fetch(OPTIONS_API, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', accept: 'application/json' },
+        credentials: 'same-origin',
+        body: JSON.stringify(payload),
+        signal,
+      })
+      let data
+      try { data = await response.json() } catch {}
+      if (!response.ok || !data || data.success === false) {
+        throw new Error(data && typeof data.error === 'string' && data.error ? data.error : 'HTTP ' + response.status)
+      }
+      return data
+    }
+
+    function normalizedOptions(items) {
+      if (!Array.isArray(items)) return []
+      const seen = new Set()
+      const result = []
+      for (const item of items) {
+        const id = typeof item?.id === 'string' ? item.id.trim() : ''
+        if (!id || seen.has(id)) continue
+        seen.add(id)
+        result.push({
+          id,
+          name: typeof item.name === 'string' && item.name.trim() ? item.name.trim() : id,
+          description: typeof item.description === 'string' ? item.description : '',
+        })
+      }
+      return result
+    }
+
+    // 旧配置值若不在当前目录中，仍作为只读候选项展示，保存时不会主动覆盖它。
+    function withCurrentOption(items, current) {
+      const result = items.slice()
+      if (current && !result.some(item => item.id === current)) result.push({ id: current, name: current, description: '', currentOnly: true })
+      return result
+    }
+
+    function optionLabel(item, t) {
+      if (!item.id) return item.name
+      if (item.currentOnly) return item.id + ' — ' + t.currentOption
+      return item.name && item.name !== item.id ? item.name + ' (' + item.id + ')' : item.id
+    }
+
+    function optionNote(state, current, loadingText, emptyText, t) {
+      if (state.status === 'loading') return { tone: 'info', text: loadingText }
+      if (state.status === 'error') return { tone: 'error', text: t.optionsFailed + (state.error ? ': ' + state.error : '') }
+      if (state.status !== 'ready') return null
+      if (current && !state.items.some(item => item.id === current)) return { tone: 'info', text: t.unlistedCurrent }
+      if (state.items.length === 0) return { tone: 'info', text: emptyText }
+      return null
+    }
+
+    // 插件配置面板：沿用当前窗口模型，或使用固定 provider/model/reasoningEffort 路由。
     function EnhancerSettings(props) {
       const t = DICT[lang()]
       const form = props?.form
       const snapshot = useSettingsSnapshot(form)
       const hostValue = snapshot?.value
       const hostMode = hostValue?.mode === 'custom' ? 'custom' : 'current'
-      const hostProvider = typeof hostValue?.provider === 'string' ? hostValue.provider : ''
-      const hostModel = typeof hostValue?.model === 'string' ? hostValue.model : ''
-      const [draft, setDraft] = useState({ mode: hostMode, provider: hostProvider, model: hostModel })
+      const hostProvider = typeof hostValue?.provider === 'string' ? hostValue.provider.trim() : ''
+      const hostModel = typeof hostValue?.model === 'string' ? hostValue.model.trim() : ''
+      const hostReasoningEffort = typeof hostValue?.reasoningEffort === 'string' ? hostValue.reasoningEffort.trim() : ''
+      const [draft, setDraft] = useState({ mode: hostMode, provider: hostProvider, model: hostModel, reasoningEffort: hostReasoningEffort })
       const [dirty, setDirty] = useState(false)
       const [saving, setSaving] = useState(false)
       const [message, setMessage] = useState(null)
+      const [validationAttempted, setValidationAttempted] = useState(false)
+      const providerRef = useRef(null)
+      const modelRef = useRef(null)
+      const [providers, setProviders] = useState({ status: 'idle', items: [], error: '' })
+      const [models, setModels] = useState({ status: 'idle', provider: '', items: [], error: '' })
+      const [efforts, setEfforts] = useState({ status: 'idle', provider: '', model: '', items: [], defaultEffort: '', error: '' })
+      const [providerAttempt, setProviderAttempt] = useState(0)
+      const [modelAttempt, setModelAttempt] = useState(0)
+      const [effortAttempt, setEffortAttempt] = useState(0)
       const revision = snapshot?.revision
+      const snapshotReady = snapshot?.status === 'ready'
+      const custom = draft.mode === 'custom'
+      const trimmedProvider = draft.provider.trim()
+      const trimmedModel = draft.model.trim()
+      const trimmedReasoningEffort = draft.reasoningEffort.trim()
 
       // 外部配置更新时同步草稿，但保留尚未保存的本地编辑。
       useEffect(() => {
         if (snapshot?.status !== 'ready' || dirty) return
-        setDraft(prev => (prev.mode === hostMode && prev.provider === hostProvider && prev.model === hostModel)
+        setDraft(prev => (prev.mode === hostMode && prev.provider === hostProvider && prev.model === hostModel && prev.reasoningEffort === hostReasoningEffort)
           ? prev
-          : { mode: hostMode, provider: hostProvider, model: hostModel })
-      }, [snapshot?.status, revision, hostMode, hostProvider, hostModel, dirty])
+          : { mode: hostMode, provider: hostProvider, model: hostModel, reasoningEffort: hostReasoningEffort })
+      }, [snapshot?.status, revision, hostMode, hostProvider, hostModel, hostReasoningEffort, dirty])
 
-      const custom = draft.mode === 'custom'
-      const trimmedProvider = draft.provider.trim()
-      const trimmedModel = draft.model.trim()
-      const invalid = custom && (!trimmedProvider || !trimmedModel)
+      // 三个目录分阶段加载；每次回调都核对当前选择，旧响应不会覆盖后来的选择。
+      useEffect(() => {
+        if (!custom || !snapshotReady) return undefined
+        const controller = new AbortController()
+        let active = true
+        setProviders({ status: 'loading', items: [], error: '' })
+        fetchOptions({}, controller.signal).then(data => {
+          if (active) setProviders({ status: 'ready', items: normalizedOptions(data.providers), error: '' })
+        }).catch(error => {
+          if (active) setProviders({ status: 'error', items: [], error: error instanceof Error ? error.message : String(error) })
+        })
+        return () => {
+          active = false
+          controller.abort()
+        }
+      }, [custom, snapshotReady, providerAttempt])
+
+      useEffect(() => {
+        if (!custom || !snapshotReady || !trimmedProvider) {
+          setModels(prev => (prev.status === 'idle' && prev.provider === trimmedProvider) ? prev : { status: 'idle', provider: trimmedProvider, items: [], error: '' })
+          return undefined
+        }
+        const controller = new AbortController()
+        let active = true
+        setModels({ status: 'loading', provider: trimmedProvider, items: [], error: '' })
+        fetchOptions({ provider: trimmedProvider }, controller.signal).then(data => {
+          if (active) setModels({ status: 'ready', provider: trimmedProvider, items: normalizedOptions(data.models), error: '' })
+        }).catch(error => {
+          if (active) setModels({ status: 'error', provider: trimmedProvider, items: [], error: error instanceof Error ? error.message : String(error) })
+        })
+        return () => {
+          active = false
+          controller.abort()
+        }
+      }, [custom, snapshotReady, trimmedProvider, modelAttempt])
+
+      useEffect(() => {
+        if (!custom || !snapshotReady || !trimmedProvider || !trimmedModel) {
+          setEfforts(prev => (prev.status === 'idle' && prev.provider === trimmedProvider && prev.model === trimmedModel)
+            ? prev
+            : { status: 'idle', provider: trimmedProvider, model: trimmedModel, items: [], defaultEffort: '', error: '' })
+          return undefined
+        }
+        const controller = new AbortController()
+        let active = true
+        setEfforts({ status: 'loading', provider: trimmedProvider, model: trimmedModel, items: [], defaultEffort: '', error: '' })
+        fetchOptions({ provider: trimmedProvider, model: trimmedModel }, controller.signal).then(data => {
+          if (active) {
+            setEfforts({
+              status: 'ready', provider: trimmedProvider, model: trimmedModel,
+              items: normalizedOptions(data.efforts), defaultEffort: typeof data.defaultEffort === 'string' ? data.defaultEffort : '', error: '',
+            })
+          }
+        }).catch(error => {
+          if (active) {
+            setEfforts({
+              status: 'error', provider: trimmedProvider, model: trimmedModel, items: [], defaultEffort: '',
+              error: error instanceof Error ? error.message : String(error),
+            })
+          }
+        })
+        return () => {
+          active = false
+          controller.abort()
+        }
+      }, [custom, snapshotReady, trimmedProvider, trimmedModel, effortAttempt])
+
       const readOnly = snapshot?.writable === false
-      const editable = snapshot?.status === 'ready' && !!form && !readOnly
+      const editable = snapshotReady && !!form && !readOnly
+      const activeProviders = custom && snapshotReady && providers.status === 'idle' ? { ...providers, status: 'loading' } : providers
+      const activeModels = custom && snapshotReady && trimmedProvider
+        ? (models.provider === trimmedProvider && models.status !== 'idle' ? models : { status: 'loading', provider: trimmedProvider, items: [], error: '' })
+        : { status: 'idle', provider: trimmedProvider, items: [], error: '' }
+      const activeEfforts = custom && snapshotReady && trimmedProvider && trimmedModel
+        ? (efforts.provider === trimmedProvider && efforts.model === trimmedModel && efforts.status !== 'idle'
+          ? efforts
+          : { status: 'loading', provider: trimmedProvider, model: trimmedModel, items: [], defaultEffort: '', error: '' })
+        : { status: 'idle', provider: trimmedProvider, model: trimmedModel, items: [], defaultEffort: '', error: '' }
+      const providerChoices = withCurrentOption(activeProviders.items, draft.provider)
+      const modelChoices = withCurrentOption(activeModels.items, draft.model)
+      const defaultEffortName = activeEfforts.defaultEffort
+        ? (activeEfforts.items.find(item => item.id === activeEfforts.defaultEffort)?.name || activeEfforts.defaultEffort)
+        : ''
+      const reasoningDefaultLabel = defaultEffortName ? t.reasoningDefault + ' (' + defaultEffortName + ')' : t.reasoningDefault
+      const reasoningChoices = withCurrentOption([{ id: '', name: reasoningDefaultLabel, description: t.reasoningHint }, ...activeEfforts.items], draft.reasoningEffort)
+      const missingSelection = custom && (!trimmedProvider || !trimmedModel)
+      const invalidReasoning = custom && !!trimmedReasoningEffort && activeEfforts.status === 'ready' && !activeEfforts.items.some(item => item.id === trimmedReasoningEffort)
+      const showMissingSelection = validationAttempted && missingSelection
+      const fieldsDisabled = !editable || saving
+      const providerNote = optionNote(activeProviders, draft.provider, t.loadingProviders, t.noProviders, t)
+      const modelNote = optionNote(activeModels, draft.model, t.loadingModels, t.noModels, t)
+      const effortNote = optionNote(activeEfforts, '', t.loadingEfforts, t.noEfforts, t)
+      // 始终保留说明行高度，异步出现加载或错误提示时不会推动后续表单。
+      const fieldFoot = (note, onRetry, label) => h('div', { className: 'dsh-pe-field-foot' },
+        note ? h('span', { className: 'dsh-pe-field-note', 'data-tone': note.tone, role: note.tone === 'error' ? 'alert' : 'status' }, note.text) : null,
+        note?.tone === 'error' ? h('button', {
+          type: 'button', className: 'dsh-pe-retry', disabled: !editable || saving, onClick: onRetry,
+          'aria-label': t.retry + ' ' + label,
+        }, t.retry) : null
+      )
 
       const edit = (patch) => {
         setDraft(prev => ({ ...prev, ...patch }))
         setDirty(true)
         setMessage(null)
+        if (Object.prototype.hasOwnProperty.call(patch, 'mode')) setValidationAttempted(false)
       }
 
       const onSave = useCallback(async () => {
-        if (!editable || invalid || saving || !dirty) return
+        if (!editable || saving) return
+        if (missingSelection || invalidReasoning) {
+          setValidationAttempted(true)
+          setMessage({ tone: 'error', text: missingSelection ? t.invalidCustom : t.invalidReasoning })
+          if (missingSelection) {
+            const target = !trimmedProvider ? providerRef.current : modelRef.current
+            if (target && typeof target.focus === 'function') target.focus()
+          }
+          return
+        }
+        if (!dirty) {
+          setMessage({ tone: 'info', text: t.saveUnchanged })
+          return
+        }
         setSaving(true)
         setMessage(null)
         try {
@@ -579,9 +814,11 @@ window.__ModuleLoader__.load({
             { op: 'set', path: ['mode'], value: draft.mode },
             { op: 'set', path: ['provider'], value: trimmedProvider },
             { op: 'set', path: ['model'], value: trimmedModel },
+            { op: 'set', path: ['reasoningEffort'], value: trimmedReasoningEffort },
           ], snapshot.revision)
           if (accepted) {
             setDirty(false)
+            setValidationAttempted(false)
             setMessage({ tone: 'success', text: t.saved })
           } else {
             setMessage({ tone: 'error', text: t.saveFailed })
@@ -591,14 +828,14 @@ window.__ModuleLoader__.load({
         } finally {
           setSaving(false)
         }
-      }, [editable, invalid, saving, dirty, form, draft.mode, trimmedProvider, trimmedModel, snapshot?.revision, t])
+      }, [editable, missingSelection, invalidReasoning, saving, dirty, form, draft.mode, trimmedProvider, trimmedModel, trimmedReasoningEffort, snapshot?.revision, t])
 
       if (snapshot?.status === 'loading') {
         return h('div', { className: 'dsh-pe-settings' },
           h('style', null, SETTINGS_CSS),
           h('p', { className: 'dsh-pe-settings-note', role: 'status' }, t.loadingSettings))
       }
-      if (snapshot?.status !== 'ready') {
+      if (!snapshotReady) {
         return h('div', { className: 'dsh-pe-settings' },
           h('style', null, SETTINGS_CSS),
           h('p', { className: 'dsh-pe-settings-note', role: 'status' }, t.unavailableSettings))
@@ -627,33 +864,69 @@ window.__ModuleLoader__.load({
             )
           ))
         ),
-        h('div', { className: 'dsh-pe-fields', 'data-disabled': custom ? 'false' : 'true' },
-          h('div', { className: 'dsh-pe-field' },
-            h('label', { htmlFor: 'dsh-pe-provider' }, t.providerLabel),
-            h('input', {
-              id: 'dsh-pe-provider', className: 'dsh-pe-input', type: 'text', value: draft.provider,
-              placeholder: t.providerPlaceholder, disabled: !editable || saving || !custom,
-              spellCheck: false, autoComplete: 'off', onChange: event => edit({ provider: event.target.value }),
-            })
-          ),
-          h('div', { className: 'dsh-pe-field' },
-            h('label', { htmlFor: 'dsh-pe-model' }, t.modelLabel),
-            h('input', {
-              id: 'dsh-pe-model', className: 'dsh-pe-input', type: 'text', value: draft.model,
-              placeholder: t.modelPlaceholder, disabled: !editable || saving || !custom,
-              spellCheck: false, autoComplete: 'off', onChange: event => edit({ model: event.target.value }),
-            })
+        custom
+          ? h('section', { className: 'dsh-pe-panel', 'aria-label': t.modeCustom },
+            h('div', { className: 'dsh-pe-fields' },
+              h('div', { className: 'dsh-pe-field' },
+                h('label', { htmlFor: 'dsh-pe-provider' }, t.providerLabel),
+                h('select', {
+                  id: 'dsh-pe-provider', ref: providerRef, className: 'dsh-pe-input dsh-pe-select', value: draft.provider,
+                  'aria-required': true,
+                  'aria-invalid': showMissingSelection && !trimmedProvider ? 'true' : undefined,
+                  disabled: fieldsDisabled || activeProviders.status !== 'ready' || activeProviders.items.length === 0,
+                  onChange: event => edit({ provider: event.target.value, model: '', reasoningEffort: '' }),
+                },
+                  h('option', { value: '', disabled: true }, t.selectProvider),
+                  providerChoices.map(item => h('option', { key: item.id, value: item.id, title: item.description || undefined }, optionLabel(item, t)))
+                ),
+                fieldFoot(providerNote, () => setProviderAttempt(count => count + 1), t.providerLabel)
+              ),
+              h('div', { className: 'dsh-pe-field' },
+                h('label', { htmlFor: 'dsh-pe-model' }, t.modelLabel),
+                h('select', {
+                  id: 'dsh-pe-model', ref: modelRef, className: 'dsh-pe-input dsh-pe-select', value: draft.model,
+                  'aria-required': true,
+                  'aria-invalid': showMissingSelection && !trimmedModel ? 'true' : undefined,
+                  disabled: fieldsDisabled || !trimmedProvider || activeModels.status !== 'ready' || activeModels.items.length === 0,
+                  onChange: event => edit({ model: event.target.value, reasoningEffort: '' }),
+                },
+                  h('option', { value: '', disabled: true }, t.selectModel),
+                  modelChoices.map(item => h('option', { key: item.id, value: item.id, title: item.description || undefined }, optionLabel(item, t)))
+                ),
+                fieldFoot(modelNote, () => setModelAttempt(count => count + 1), t.modelLabel)
+              ),
+              h('div', { className: 'dsh-pe-field dsh-pe-field--reasoning' },
+                h('label', { htmlFor: 'dsh-pe-reasoning' }, t.reasoningLabel),
+                h('select', {
+                  id: 'dsh-pe-reasoning', className: 'dsh-pe-input dsh-pe-select', value: draft.reasoningEffort,
+                  'aria-invalid': invalidReasoning ? 'true' : undefined,
+                  disabled: fieldsDisabled || !trimmedProvider || !trimmedModel || activeEfforts.status !== 'ready'
+                    || (activeEfforts.items.length === 0 && !trimmedReasoningEffort),
+                  onChange: event => edit({ reasoningEffort: event.target.value }),
+                },
+                  reasoningChoices.map(item => h('option', { key: item.id || '__default__', value: item.id, title: item.description || undefined }, optionLabel(item, t)))
+                ),
+                fieldFoot(effortNote, () => setEffortAttempt(count => count + 1), t.reasoningLabel)
+              )
+            ),
+            h('p', { className: 'dsh-pe-helper' }, t.reasoningHint),
+            showMissingSelection ? h('p', { className: 'dsh-pe-settings-error', role: 'alert' }, t.invalidCustom) : null,
+            invalidReasoning ? h('p', { className: 'dsh-pe-settings-error', role: 'alert' }, t.invalidReasoning) : null
           )
-        ),
-        invalid ? h('p', { className: 'dsh-pe-settings-note dsh-pe-settings-error', role: 'alert' }, t.invalidCustom) : null,
+          : h('div', { className: 'dsh-pe-current' },
+            h('span', { className: 'dsh-pe-current-icon', 'aria-hidden': true }, h(SparkIcon)),
+            h('div', { className: 'dsh-pe-current-copy' },
+              h('p', { className: 'dsh-pe-current-title' }, t.currentPanelTitle),
+              h('p', { className: 'dsh-pe-current-desc' }, t.currentPanelDescription)
+            )
+          ),
         h('div', { className: 'dsh-pe-settings-foot' },
-          h('button', {
-            type: 'button', className: 'dsh-pe-save', disabled: !editable || saving || !dirty || invalid, onClick: onSave,
-          }, saving ? t.saving : t.save),
-          readOnly ? h('span', { className: 'dsh-pe-status' }, t.readOnlySettings) : null,
           message ? h('span', {
             className: 'dsh-pe-status', 'data-tone': message.tone, role: 'status', 'aria-live': 'polite',
-          }, message.text) : null
+          }, message.text) : readOnly ? h('span', { className: 'dsh-pe-status' }, t.readOnlySettings) : null,
+          readOnly ? null : h('button', {
+            type: 'button', className: 'dsh-pe-save', disabled: saving, 'aria-busy': saving ? 'true' : undefined, onClick: onSave,
+          }, saving ? h('span', { className: 'dsh-pe-spinner', 'aria-hidden': true }) : null, saving ? t.saving : t.save)
         )
       )
     }
