@@ -207,6 +207,44 @@ window.__ModuleLoader__.load({
       }
       return writeComposer(text)
     }
+
+    // 对话框边框效果：只给宿主 [data-composer-card] 加类与脉冲环，不改按钮与输入框内容
+    const COMPOSER_GLOW = 'dsh-pe-composer-glow'
+    const COMPOSER_SUCCESS = 'dsh-pe-composer-success'
+    const COMPOSER_RING = 'dsh-pe-composer-ring'
+    function findComposerCard(anchor) {
+      try {
+        if (typeof document === 'undefined') return null
+        const fromButton = anchor && typeof anchor.closest === 'function' ? anchor.closest('[data-composer-card]') : null
+        if (fromButton) return fromButton
+        const input = findComposer()
+        const fromInput = input && typeof input.closest === 'function' ? input.closest('[data-composer-card]') : null
+        return fromInput || document.querySelector('[data-composer-card]')
+      } catch { return null }
+    }
+    // 清理边框状态类与脉冲环，保证取消/失败/撤回/卸载后不留残留动画
+    function clearComposerFx(card) {
+      if (!card) return
+      try {
+        card.classList.remove(COMPOSER_GLOW, COMPOSER_SUCCESS)
+        const rings = card.querySelectorAll('.' + COMPOSER_RING)
+        for (const ring of rings) ring.remove()
+      } catch {}
+    }
+    function setComposerFx(card, phase) {
+      if (!card) return
+      clearComposerFx(card)
+      if (phase === 'glow') { card.classList.add(COMPOSER_GLOW); return }
+      if (phase !== 'success') return
+      card.classList.add(COMPOSER_SUCCESS)
+      // 两圈错峰 140ms 的绿色脉冲环；每次进入成功态重建节点以重播动画
+      for (let i = 0; i < 2; i++) {
+        const ring = document.createElement('span')
+        ring.className = i === 0 ? COMPOSER_RING : COMPOSER_RING + ' ' + COMPOSER_RING + '--delay'
+        ring.setAttribute('aria-hidden', 'true')
+        card.appendChild(ring)
+      }
+    }
     function copyText(text) {
       try {
         if (navigator.clipboard?.writeText) { navigator.clipboard.writeText(text); return }
@@ -262,11 +300,21 @@ window.__ModuleLoader__.load({
       '.dsh-pe-ripple { position: absolute; inset: 0; border-radius: 999px; border: 1.5px solid var(--pe-accent); animation: dsh-pe-ripple .42s ease-out forwards; }',
       '.dsh-pe-spark { position: absolute; left: 50%; top: 50%; width: 5px; height: 5px; background: var(--pe-accent); clip-path: polygon(50% 0, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 38%); opacity: 0; animation: dsh-pe-spark .46s ease-out forwards; }',
       '.dsh-pe-pulse { position: absolute; inset: 0; border-radius: 999px; border: 1.5px solid var(--dsw-alias-state-success-primary, #22c55e); animation: dsh-pe-pulse .7s ease-out forwards; }',
+      // 对话框边框效果：沿用宿主 elevation 阴影与圆角，避免覆盖宿主既有描边
+      '@keyframes dsh-pe-composer-glow { 0%, 100% { box-shadow: var(--dsw-elevation-soft, none), 0 0 0 1px color-mix(in srgb, var(--pe-accent) 16%, transparent); } 50% { box-shadow: var(--dsw-elevation-soft, none), 0 0 0 1px color-mix(in srgb, var(--pe-accent) 42%, transparent), 0 0 16px color-mix(in srgb, var(--pe-accent) 24%, transparent); } }',
+      '@keyframes dsh-pe-composer-success { 0% { box-shadow: var(--dsw-elevation-soft, none), 0 0 0 1px color-mix(in srgb, var(--dsw-alias-state-success-primary, #22c55e) 55%, transparent), 0 0 18px color-mix(in srgb, var(--dsw-alias-state-success-primary, #22c55e) 30%, transparent); } 55% { box-shadow: var(--dsw-elevation-soft, none), 0 0 0 1px color-mix(in srgb, var(--dsw-alias-state-success-primary, #22c55e) 34%, transparent), 0 0 12px color-mix(in srgb, var(--dsw-alias-state-success-primary, #22c55e) 16%, transparent); } 100% { box-shadow: var(--dsw-elevation-soft, none); } }',
+      '@keyframes dsh-pe-composer-ring { 0% { opacity: .85; transform: scale(.985); } 70% { opacity: .28; } 100% { opacity: 0; transform: scale(1.035); } }',
+      '.dsh-pe-composer-glow, .dsh-pe-composer-success { --pe-accent: #b8862b; position: relative; }',
+      'body[data-ds-dark-theme] .dsh-pe-composer-glow, body[data-ds-dark-theme] .dsh-pe-composer-success { --pe-accent: #e8c56a; }',
+      '.dsh-pe-composer-glow { --dsw-elevation-stroke-color: color-mix(in srgb, var(--pe-accent) 55%, var(--dsw-alias-border-l2, transparent)); animation: dsh-pe-composer-glow 1.6s ease-in-out infinite; }',
+      '.dsh-pe-composer-success { --dsw-elevation-stroke-color: var(--dsw-alias-state-success-primary, #22c55e); border-color: var(--dsw-alias-state-success-primary, #22c55e); animation: dsh-pe-composer-success 1.4s ease-out forwards; }',
+      '.dsh-pe-composer-ring { position: absolute; inset: -1px; z-index: 0; border-radius: inherit; border: 1.5px solid var(--dsw-alias-state-success-primary, #22c55e); opacity: 0; pointer-events: none; transform-origin: center; animation: dsh-pe-composer-ring .95s cubic-bezier(.22, .61, .36, 1) forwards; }',
+      '.dsh-pe-composer-ring--delay { animation-delay: .14s; }',
       '.dsh-pe-notice { position: absolute; left: 0; bottom: calc(100% + 8px); z-index: 30; width: max-content; max-width: 260px; padding: 5px 10px; border-radius: 8px; background: var(--dsw-alias-tooltip-bg, var(--dsw-alias-toast-bg, #2c2c2e)); color: #fff; font-size: 12px; line-height: 1.4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; box-shadow: 0 6px 18px rgba(0, 0, 0, .18); pointer-events: none; animation: dsh-pe-notice-in .18s ease-out; }',
       '.dsh-pe-notice[data-tone="error"] { border-left: 3px solid var(--dsw-alias-state-error-primary, #ec1313); white-space: normal; overflow-wrap: anywhere; text-overflow: clip; width: max-content; max-width: 300px; }',
       '.dsh-pe-notice[data-tone="success"] { border-left: 3px solid var(--dsw-alias-state-success-primary, #22c55e); }',
       '.dsh-pe-sr { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }',
-      '@media (prefers-reduced-motion: reduce) { .dsh-pe-btn { transition: none; } .dsh-pe-btn:active { transform: none; } .dsh-pe-orbit, .dsh-pe-core, .dsh-pe-dust, .dsh-pe-sheen::after, .dsh-pe-pop, .dsh-pe-ripple, .dsh-pe-spark, .dsh-pe-pulse, .dsh-pe-notice, .dsh-pe-idle-core, .dsh-pe-hover-orbit, .dsh-pe-hover-dust { animation: none !important; } .dsh-pe-dust, .dsh-pe-sheen, .dsh-pe-aura { display: none; } .dsh-pe-ripple, .dsh-pe-spark, .dsh-pe-pulse { opacity: 0; } }',
+      '@media (prefers-reduced-motion: reduce) { .dsh-pe-btn { transition: none; } .dsh-pe-btn:active { transform: none; } .dsh-pe-orbit, .dsh-pe-core, .dsh-pe-dust, .dsh-pe-sheen::after, .dsh-pe-pop, .dsh-pe-ripple, .dsh-pe-spark, .dsh-pe-pulse, .dsh-pe-notice, .dsh-pe-idle-core, .dsh-pe-hover-orbit, .dsh-pe-hover-dust, .dsh-pe-composer-glow, .dsh-pe-composer-success, .dsh-pe-composer-ring { animation: none !important; } .dsh-pe-dust, .dsh-pe-sheen, .dsh-pe-aura { display: none; } .dsh-pe-ripple, .dsh-pe-spark, .dsh-pe-pulse, .dsh-pe-composer-ring { opacity: 0; } .dsh-pe-composer-glow { --dsw-elevation-stroke-color: color-mix(in srgb, var(--pe-accent) 55%, var(--dsw-alias-border-l2, transparent)); } .dsh-pe-composer-success { box-shadow: var(--dsw-elevation-soft, none), 0 0 0 1px color-mix(in srgb, var(--dsw-alias-state-success-primary, #22c55e) 40%, transparent); } }',
     ].join('\n')
 
     // 插件设置面板样式：沿用宿主主题 token，与 DSH 设置页保持一致的视觉语言。
@@ -399,6 +447,7 @@ window.__ModuleLoader__.load({
       const draft = hasStore ? storeDraft : domDraft
       const abortRef = useRef(null)
       const draftRef = useRef('')
+      const btnRef = useRef(null)
       const noticeSeq = useRef(0)
       draftRef.current = draft
       const readCurrent = useCallback(() => (
@@ -428,10 +477,19 @@ window.__ModuleLoader__.load({
         const id = setTimeout(() => setJustEnhanced(false), 1500)
         return () => clearTimeout(id)
       }, [justEnhanced])
-
       const canRevert = backup !== null && result !== null && draft === result
       const showSuccess = justEnhanced && canRevert
       const state = busy ? 'busy' : showSuccess ? 'success' : canRevert ? 'revert' : 'idle'
+
+      // 对话框边框随增强状态切换：busy 微光、success 绿色脉冲环，其余状态及卸载时清理
+      useEffect(() => {
+        const card = findComposerCard(btnRef.current)
+        if (!card) return undefined
+        if (state === 'busy') setComposerFx(card, 'glow')
+        else if (state === 'success') setComposerFx(card, 'success')
+        else clearComposerFx(card)
+        return () => clearComposerFx(card)
+      }, [state])
 
       const onClick = useCallback(async (event) => {
         if (event && event.detail === 0) setPressed(p => p + 1) // 键盘触发也给涟漪反馈
@@ -565,7 +623,7 @@ window.__ModuleLoader__.load({
       return h('span', { className: 'dsh-pe-root' },
         h('style', null, CSS),
         h('button', {
-          type: 'button', className: 'dsh-pe-btn', 'aria-label': label, 'aria-busy': busy, title, 'data-state': state,
+          type: 'button', ref: btnRef, className: 'dsh-pe-btn', 'aria-label': label, 'aria-busy': busy, title, 'data-state': state,
           onPointerDown, onClick,
         }, glyph),
         pressed > 0 ? h('span', { key: 'press-' + pressed, className: 'dsh-pe-fx', 'aria-hidden': true },

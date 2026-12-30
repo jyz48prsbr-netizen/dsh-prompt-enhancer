@@ -313,3 +313,199 @@ test('clicking save with no changes reports an up-to-date state without mutating
     await unmount(renderer)
   }
 })
+// 对话框边框效果：用轻量 DOM 桩验证宿主 composer card 上的类与脉冲环生命周期。
+function makeComposerCard() {
+  const classes = new Set()
+  const children = []
+  return {
+    classes,
+    children,
+    classList: {
+      add: (...names) => names.forEach(name => classes.add(name)),
+      remove: (...names) => names.forEach(name => classes.delete(name)),
+      contains: name => classes.has(name),
+    },
+    appendChild(el) { el.parent = this; children.push(el); return el },
+    removeChild(el) { const i = children.indexOf(el); if (i >= 0) children.splice(i, 1) },
+    querySelectorAll(selector) {
+      const cls = selector.replace(/^\./, '')
+      return children.filter(el => String(el.className || '').split(' ').includes(cls))
+    },
+  }
+}
+
+function makeDocument(card) {
+  return {
+    activeElement: null,
+    querySelector(selector) { return selector === '[data-composer-card]' ? card : null },
+    querySelectorAll() { return [] },
+    createElement(tag) {
+      return {
+        tagName: tag.toUpperCase(),
+        className: '',
+        attrs: {},
+        parent: null,
+        setAttribute(key, value) { this.attrs[key] = value },
+        remove() { if (this.parent) this.parent.removeChild(this) },
+      }
+    },
+  }
+}
+
+function makeGatedSseFetch(text) {
+  let release
+  const gate = new Promise(resolve => { release = resolve })
+  const payload = 'data: ' + JSON.stringify({ type: 'text', text }) + '\n\n' +
+    'data: ' + JSON.stringify({ type: 'done', text }) + '\n\n'
+  const bytes = new TextEncoder().encode(payload)
+  return {
+    release,
+    fetch: async () => ({
+      ok: true,
+      status: 200,
+      headers: { get: key => key.toLowerCase() === 'content-type' ? 'text/event-stream' : '' },
+      body: {
+        getReader() {
+          let sent = false
+          return {
+            async read() {
+              await gate
+              if (sent) return { done: true }
+              sent = true
+              return { done: false, value: bytes }
+            },
+          }
+        },
+      },
+    }),
+  }
+}
+
+async function mountEnhanceButton(card, initialDraft = 'make this better') {
+  let component
+  plugin.apply({
+    slots: {
+      inject(name, callback) { return callback() },
+      register(meta, registered) {
+        if (meta.name === 'conversation.input.right') component = registered
+        return () => {}
+      },
+    },
+    configForms: { get() { return null } },
+  })
+  const store = { draft: initialDraft }
+  const renderer = await act(async () => TestRenderer.create(
+    React.createElement(component, {
+      useInput: selector => selector(store.draft),
+      inputActions: { setDraft: value => { store.draft = value } },
+    }),
+    {
+      createNodeMock: element => element.type === 'button'
+        ? { closest: selector => selector === '[data-composer-card]' ? card : null }
+        : null,
+    }
+  ))
+  return renderer
+}
+
+function button(renderer) {
+  return renderer.root.findByProps({ className: 'dsh-pe-btn' })
+}
+
+function withComposerEnv(card, fn) {
+  const saved = {
+    document: globalThis.document,
+    requestAnimationFrame: globalThis.requestAnimationFrame,
+    matchMedia: globalThis.window.matchMedia,
+  }
+  globalThis.document = makeDocument(card)
+  globalThis.requestAnimationFrame = cb => setTimeout(cb, 0)
+  globalThis.window.matchMedia = () => ({ matches: false })
+  return Promise.resolve().then(fn).finally(() => {
+    for (const [key, value] of Object.entries(saved)) {
+      if (key === 'matchMedia') globalThis.window.matchMedia = value
+      else if (value === undefined) delete globalThis[key]
+      else globalThis[key] = value
+    }
+  })
+}
+
+test('composer border glows while enhancing, pulses green on success, then clears', async () => {
+  const card = makeComposerCard()
+  await withComposerEnv(card, async () => {
+    const { fetch: gatedFetch, release } = makeGatedSseFetch('Improved prompt')
+    globalThis.fetch = gatedFetch
+    const renderer = await mountEnhanceButton(card)
+    try {
+      assert.equal(button(renderer).props['data-state'], 'idle')
+      assert.equal(card.classList.contains('dsh-pe-composer-glow'), false)
+      assert.equal(card.children.length, 0)
+
+      await act(async () => { button(renderer).props.onClick() })
+      assert.equal(button(renderer).props['data-state'], 'busy')
+      assert.equal(card.classList.contains('dsh-pe-composer-glow'), true)
+      assert.equal(card.classList.contains('dsh-pe-composer-success'), false)
+      assert.equal(card.children.length, 0)
+
+      await act(async () => { release() })
+      await waitFor(() => button(renderer).props['data-state'] === 'success', 'success state did not appear')
+      assert.equal(card.classList.contains('dsh-pe-composer-glow'), false)
+      assert.equal(card.classList.contains('dsh-pe-composer-success'), true)
+      assert.deepEqual(card.children.map(el => el.className), [
+        'dsh-pe-composer-ring',
+        'dsh-pe-composer-ring dsh-pe-composer-ring--delay',
+      ])
+      assert.ok(card.children.every(el => el.attrs['aria-hidden'] === 'true'))
+      // 原按钮层的成功反馈保持不变
+      assert.equal(renderer.root.findAllByProps({ className: 'dsh-pe-pulse' }).length, 1)
+
+      await act(async () => { await new Promise(resolve => setTimeout(resolve, 1600)) })
+      assert.equal(button(renderer).props['data-state'], 'revert')
+      assert.equal(card.classList.contains('dsh-pe-composer-glow'), false)
+      assert.equal(card.classList.contains('dsh-pe-composer-success'), false)
+      assert.equal(card.children.length, 0)
+    } finally {
+      await unmount(renderer)
+    }
+    assert.equal(card.classList.contains('dsh-pe-composer-glow'), false)
+    assert.equal(card.children.length, 0)
+  })
+})
+
+test('cancelling enhancement clears composer border effects', async () => {
+  const card = makeComposerCard()
+  await withComposerEnv(card, async () => {
+    let rejectOnAbort
+    globalThis.fetch = async (url, options = {}) => ({
+      ok: true,
+      status: 200,
+      headers: { get: key => key.toLowerCase() === 'content-type' ? 'text/event-stream' : '' },
+      body: {
+        getReader() {
+          return {
+            read() {
+              return new Promise((resolve, reject) => {
+                const done = () => resolve({ done: true })
+                if (options.signal?.aborted) { done(); return }
+                options.signal?.addEventListener('abort', done, { once: true })
+                rejectOnAbort = reject
+              })
+            },
+          }
+        },
+      },
+    })
+    const renderer = await mountEnhanceButton(card)
+    try {
+      await act(async () => { button(renderer).props.onClick() })
+      assert.equal(card.classList.contains('dsh-pe-composer-glow'), true)
+      await act(async () => { await button(renderer).props.onClick() })
+      assert.equal(card.classList.contains('dsh-pe-composer-glow'), false)
+      assert.equal(card.classList.contains('dsh-pe-composer-success'), false)
+      assert.equal(card.children.length, 0)
+    } finally {
+      await unmount(renderer)
+      if (rejectOnAbort) rejectOnAbort(new Error('cleanup'))
+    }
+  })
+})
