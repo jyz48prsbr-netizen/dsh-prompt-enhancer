@@ -172,6 +172,13 @@ function streamRequest(route, text) {
   }
 }
 
+// 响应中回显实际路由，便于确认增强请求究竟用哪个 provider、模型和思考等级。
+function publicRoute(route) {
+  return route.reasoningEffort
+    ? { provider: route.provider, model: route.model, reasoningEffort: route.reasoningEffort }
+    : { provider: route.provider, model: route.model }
+}
+
 async function collectText(stream) {
   let text = '', failure
   for await (const chunk of stream) {
@@ -212,6 +219,7 @@ export function apply(ctx, config = {}) {
     if (!llm || typeof llm.stream !== 'function') return { success: false, text: '', code: 'llm_error', error: 'LLM service unavailable' }
     const route = resolveRoute(ctx, config)
     if (!route) return { success: false, text: '', code: 'llm_error', error: 'No model route selected' }
+    const routeInfo = publicRoute(route)
     const chunks = []
     try {
       const stream = llm.stream(streamRequest(route, text))
@@ -219,22 +227,23 @@ export function apply(ctx, config = {}) {
         if (chunk && chunk.type === 'text-delta' && typeof chunk.text === 'string') chunks.push(chunk.text)
       }
     } catch (error) {
-      return { success: false, text: '', code: 'llm_error', error: error instanceof Error ? error.message : String(error) }
+      return { success: false, text: '', code: 'llm_error', error: error instanceof Error ? error.message : String(error), route: routeInfo }
     }
     const out = finalize(chunks.join(''))
-    if (!out) return { success: false, text: '', code: 'llm_error', error: 'Enhanced result is empty' }
-    return { success: true, text: out }
+    if (!out) return { success: false, text: '', code: 'llm_error', error: 'Enhanced result is empty', route: routeInfo }
+    return { success: true, text: out, route: routeInfo }
   }
 
   // SSE streaming: pushes displayable text as the model emits it, then a final `done` event
   // carrying the finalize() result. The browser writes each `text` event into the composer.
   async function streamEnhance(text, res) {
-    const fail = (code, error) => sseWrite(res, { type: 'error', code, error })
+    const fail = (code, error, routeInfo) => sseWrite(res, { type: 'error', code, error, ...(routeInfo ? { route: routeInfo } : {}) })
     if (typeof text !== 'string' || text.trim() === '') { fail('empty_input', 'Empty input'); return }
     const llm = ctx.get('llm', false)
     if (!llm || typeof llm.stream !== 'function') { fail('llm_error', 'LLM service unavailable'); return }
     const route = resolveRoute(ctx, config)
     if (!route) { fail('llm_error', 'No model route selected'); return }
+    const routeInfo = publicRoute(route)
     let clientGone = false
     res.on('close', () => { clientGone = true })
     let raw = ''
@@ -253,14 +262,14 @@ export function apply(ctx, config = {}) {
         if (display !== sent) { sent = display; sseWrite(res, { type: 'text', text: display }) }
       }
     } catch (error) {
-      if (!clientGone) fail('llm_error', error instanceof Error ? error.message : String(error))
+      if (!clientGone) fail('llm_error', error instanceof Error ? error.message : String(error), routeInfo)
       return
     }
     if (clientGone) return
     const out = finalize(raw)
-    if (!out) { fail('llm_error', 'Enhanced result is empty'); return }
+    if (!out) { fail('llm_error', 'Enhanced result is empty', routeInfo); return }
     if (out !== sent) sseWrite(res, { type: 'text', text: out })
-    sseWrite(res, { type: 'done', text: out })
+    sseWrite(res, { type: 'done', text: out, route: routeInfo })
   }
 
   // 所有 POST 路由共用同源门禁与请求体解析，避免增强入口和选项入口出现权限差异。

@@ -45,7 +45,8 @@
 
 ## 流式写入（1.0.9）
 
-- **Host**：`POST /api/prompt-enhancer/v2` 请求体带 `stream: true` 时以 SSE（`text/event-stream`）返回。模型每吐出文本增量，服务端用 `previewText()` 做增量清理（外层代码围栏 / 包裹引号 / 标签前缀），推送 `{type:'text', text}`（累计可显示文本），结束时按 `finalize()` 定稿并推送 `{type:'done', text}`。不带 `stream` 的请求仍返回原一次性 JSON；设置页使用的同源选项接口为 `POST /api/prompt-enhancer/v2/options`
+- **Host**：`POST /api/prompt-enhancer/v2` 请求体带 `stream: true` 时以 SSE（`text/event-stream`）返回。模型每吐出文本增量，服务端用 `previewText()` 做增量清理（外层代码围栏 / 包裹引号 / 标签前缀），推送 `{type:'text', text}`（累计可显示文本），结束时按 `finalize()` 定稿并推送 `{type:'done', text, route}`。不带 `stream` 的请求仍返回原一次性 JSON；设置页使用的同源选项接口为 `POST /api/prompt-enhancer/v2/options`
+- **路由回显**：成功与失败响应都会带上 `route: { provider, model }`，实际传入了思考等级时再加 `reasoningEffort`，值与传给 `llm.stream()` 的完全一致，可直接确认增强请求打到了哪个 provider / 模型 / 思考等级（`mode=current` 不传思考等级，回显中也不含该字段）
 - **Client**：读取 SSE 帧并逐帧平滑显示——每帧按剩余量的 20% 追赶（至少 1 字），把网络分块的跳跃摊平成连续浮现；写完最后一个字才进入成功态
 - **中途取消**：保留已写入的部分结果，按钮切为撤回箭头，可一键还原原文
 - **中途手动编辑**：立即停止写入并保留当前内容，提示「草稿已改动，已停止写入」

@@ -160,6 +160,11 @@ async function post(route, payload) {
   return res
 }
 
+// 把 text/event-stream 响应解析成事件对象数组，便于断言单帧内容。
+function parseSse(text) {
+  return text.split('\n\n').filter(Boolean).map(frame => JSON.parse(frame.replace(/^data: /, '')))
+}
+
 test('Config keeps old fields and defaults reasoningEffort to an empty string', () => {
   const previous = Config({ mode: 'custom', provider: 'p', model: 'm' })
   assert.equal(previous.mode.get(), 'custom')
@@ -185,7 +190,11 @@ test('custom JSON enhancement forwards a non-empty reasoningEffort', async () =>
   })
   const res = await post(routes.get(CONNECTION_ROUTE), { text: 'make this better' })
   assert.equal(res.status, 200)
-  assert.deepEqual(res.json(), { success: true, text: 'Improved prompt' })
+  assert.deepEqual(res.json(), {
+    success: true,
+    text: 'Improved prompt',
+    route: { provider: 'p', model: 'm', reasoningEffort: 'high' },
+  })
   assert.equal(calls.length, 1)
   assert.equal(calls[0].provider, 'p')
   assert.equal(calls[0].model, 'm')
@@ -225,6 +234,50 @@ test('empty reasoningEffort is omitted and current mode keeps its existing behav
   assert.equal(currentEffort.calls[0].provider, 'window-p')
   assert.equal(currentEffort.calls[0].model, 'window-m')
   assert.equal(Object.prototype.hasOwnProperty.call(currentEffort.calls[0], 'reasoningEffort'), false)
+})
+
+test('enhancement responses echo the actual route used for confirmation', async () => {
+  const customHost = createHost({
+    config: { mode: 'custom', provider: 'p', model: 'm', reasoningEffort: 'high' },
+  })
+  const customJson = await post(customHost.routes.get(CONNECTION_ROUTE), { text: 'hello' })
+  assert.deepEqual(customJson.json().route, { provider: 'p', model: 'm', reasoningEffort: 'high' })
+  const customSse = await post(customHost.routes.get(CONNECTION_ROUTE), { text: 'hello', stream: true })
+  const customDone = parseSse(customSse.text()).find(event => event.type === 'done')
+  assert.deepEqual(customDone.route, { provider: 'p', model: 'm', reasoningEffort: 'high' })
+
+  // current 模式不传思考等级，回显的 route 也不应包含它。
+  const currentHost = createHost({
+    config: { mode: 'current' },
+    selection: { provider: 'window-p', model: 'window-m', reasoningEffort: 'low' },
+  })
+  const currentJson = await post(currentHost.routes.get(CONNECTION_ROUTE), { text: 'hello' })
+  assert.deepEqual(currentJson.json().route, { provider: 'window-p', model: 'window-m' })
+  const currentSse = await post(currentHost.routes.get(CONNECTION_ROUTE), { text: 'hello', stream: true })
+  const currentDone = parseSse(currentSse.text()).find(event => event.type === 'done')
+  assert.deepEqual(currentDone.route, { provider: 'window-p', model: 'window-m' })
+})
+
+test('failed enhancement responses still report the attempted route', async () => {
+  const failing = makeLlm({
+    stream() {
+      return (async function* () {
+        throw new Error('provider offline')
+      })()
+    },
+  })
+  const host = createHost({
+    llm: failing.llm,
+    config: { mode: 'custom', provider: 'p', model: 'm', reasoningEffort: 'high' },
+  })
+  const json = await post(host.routes.get(CONNECTION_ROUTE), { text: 'hello' })
+  assert.equal(json.json().success, false)
+  assert.deepEqual(json.json().route, { provider: 'p', model: 'm', reasoningEffort: 'high' })
+
+  const sse = await post(host.routes.get(CONNECTION_ROUTE), { text: 'hello', stream: true })
+  const error = parseSse(sse.text()).find(event => event.type === 'error')
+  assert.match(error.error, /provider offline/)
+  assert.deepEqual(error.route, { provider: 'p', model: 'm', reasoningEffort: 'high' })
 })
 
 test('options endpoint exposes sanitized providers, models, and reasoning efforts', async () => {

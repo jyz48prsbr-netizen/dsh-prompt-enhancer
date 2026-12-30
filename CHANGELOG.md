@@ -2,6 +2,12 @@
 
 本文件记录 `dsh-prompt-enhancer-workbuddy` 的版本变更。
 
+## 1.0.14 (2026-12-30)
+
+**新增**
+
+- 增强接口响应回显实际路由 `route`（实际传给 `llm.stream` 的 `provider`、`model`，以及非空时传入的 `reasoningEffort`）：一次性 JSON 的成功与失败响应、SSE 的 `done` 与 `error` 事件都会携带，便于确认增强请求实际走了哪个模型（`mode=current` 时不传思考等级，回显中也不含它）。选项接口保持不变。
+
 ## 1.0.13 (2026-12-30)
 
 **修复**
