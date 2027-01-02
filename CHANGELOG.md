@@ -2,6 +2,12 @@
 
 本文件记录 `dsh-prompt-enhancer-workbuddy` 的版本变更。
 
+## 1.0.9 (2027-01-02)
+
+**修复**
+
+- 修正 `index.js` 中注入名拼写：`connection:authentication`（冒号）改为 DSH 正确的 `connection.authentication`（点号），消除 `cannot get property "connection:authentication" without inject` 准入告警，并恢复 1.0.8 的同源准入捕获逻辑。
+
 ## 1.0.8 (2026-12-28)
 
 **修复**

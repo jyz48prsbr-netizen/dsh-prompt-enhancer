@@ -83,7 +83,7 @@ function captureConnection(ctx) {
   let captured
   try {
     if (typeof ctx.inject === 'function') {
-      ctx.inject(['connection', 'connection:authentication'], (scoped) => {
+      ctx.inject(['connection', 'connection.authentication'], (scoped) => {
         scoped.effect(() => {
           captured = resolveConnection(scoped)
           return () => { captured = undefined }
